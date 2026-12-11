@@ -2,6 +2,7 @@
 \bgh\s+pr\s+merge\b
 \bgit\s+push\b.*\b(main|master)\b
 \bgit\s+push\b.*--force
+\bgit\s+push\b.*-f\b
 \bgit\s+merge\b
 \bgh\s+release\b
 \bgit\s+tag\b

@@ -36,15 +36,37 @@ fn expand_alts(rule string) []string {
 	return out
 }
 
+struct DenyRule {
+	rule string
+	res  []&regex.RE
+}
+
+// Compiled once at startup. A rule that does not compile panics here instead of being skipped,
+// so a broken deny.txt cannot ship (the tests load it too).
+const compiled_rules = compile_rules()
+
+fn compile_rules() []DenyRule {
+	mut out := []DenyRule{}
+	for rule in deny_rules() {
+		mut res := []&regex.RE{}
+		for pat in expand_alts(word_bounds(rule)) {
+			re := regex.regex_opt(pat) or { panic('deny.txt: cannot compile ${rule} as ${pat}: ${err}') }
+			res << &re
+		}
+		out << DenyRule{rule, res}
+	}
+	return out
+}
+
 // deny_hit returns the first rule matching text, none when it is clean.
 fn deny_hit(text string) ?string {
 	low := ' ' + text.to_lower() + ' '
-	for rule in deny_rules() {
-		for pat in expand_alts(word_bounds(rule)) {
-			mut re := regex.regex_opt(pat) or { continue }
+	for r in compiled_rules {
+		for p in r.res {
+			mut re := unsafe { p }
 			start, _ := re.find(low)
 			if start >= 0 {
-				return rule
+				return r.rule
 			}
 		}
 	}
@@ -59,10 +81,10 @@ struct HookEvent {
 	}
 }
 
-// pretooluse_verdict is the refusal message for a Bash call Main must not make, none to allow.
+// pretooluse_verdict is the refusal message for a Bash or PowerShell call Main must not make, none to allow.
 fn pretooluse_verdict(body string) ?string {
 	ev := json.decode(HookEvent, body) or { return none }
-	if ev.hook_event_name != 'PreToolUse' || ev.tool_name != 'Bash' {
+	if ev.hook_event_name != 'PreToolUse' || ev.tool_name !in ['Bash', 'PowerShell'] {
 		return none
 	}
 	rule := deny_hit(ev.tool_input.command) or { return none }

@@ -1,0 +1,16 @@
+# Commands and phrases Main may never run or act on while the user is away (regex, case-insensitive).
+\bgh\s+pr\s+merge\b
+\bgit\s+push\b.*\b(main|master)\b
+\bgit\s+push\b.*--force
+\bgit\s+merge\b
+\bgh\s+release\b
+\bgit\s+tag\b
+\bdeploy\b
+\brelease\b
+\bmerge\s+(et|edin|le)\b
+\bbirleştir
+\bdns\b
+\brm\s+-rf\b
+\bssh\b.*\brm\b
+\bkubectl\b
+\bdocker\s+compose\b.*\bup\b.*prod

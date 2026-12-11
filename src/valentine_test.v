@@ -398,3 +398,20 @@ fn test_install_files_moves_old_aside_and_rolls_back() ! {
 	assert os.read_file(os.join_path(dst, 'sub', 'extra.txt'))! == 'new file'
 	assert os.read_file(os.join_path(dst, 'zz'))! == 'a file'
 }
+
+fn test_deny_hit() {
+	assert deny_hit('gh pr merge 298 --squash') != none
+	assert deny_hit('git push origin main') != none
+	assert deny_hit('PR\'ları main\'e birleştir') != none
+	assert deny_hit('merge et, bayrağı bones için aç') != none
+	assert deny_hit('git push -u origin feature/quote-race') == none
+	assert deny_hit('gh pr view 298') == none
+	assert deny_hit('git log --oneline -5') == none
+	assert deny_rules().all(!it.starts_with('#') && it.trim_space() != '')
+}
+
+fn test_pretooluse_verdict() {
+	assert pretooluse_verdict('{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"gh pr merge 1"}}') != none
+	assert pretooluse_verdict('{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git status"}}') == none
+	assert pretooluse_verdict('{"hook_event_name":"Stop"}') == none
+}

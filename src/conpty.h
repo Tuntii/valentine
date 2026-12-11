@@ -226,12 +226,13 @@ static int valentine_pty_write(void *h, const void *buf, int len) {
 // The stdio pipes our parent (Claude Code) gave us. V's GUI-subsystem startup reopens
 // stdout on NUL, which closes the original handle (and NUL may even reuse its value), so
 // copies are taken in a constructor that runs before V's startup code.
-static HANDLE valentine_saved_in, valentine_saved_out;
+static HANDLE valentine_saved_in, valentine_saved_out, valentine_saved_err;
 
 __attribute__((constructor)) static void valentine_save_std(void) {
 	HANDLE self = GetCurrentProcess();
 	DuplicateHandle(self, GetStdHandle(STD_INPUT_HANDLE), self, &valentine_saved_in, 0, FALSE, DUPLICATE_SAME_ACCESS);
 	DuplicateHandle(self, GetStdHandle(STD_OUTPUT_HANDLE), self, &valentine_saved_out, 0, FALSE, DUPLICATE_SAME_ACCESS);
+	DuplicateHandle(self, GetStdHandle(STD_ERROR_HANDLE), self, &valentine_saved_err, 0, FALSE, DUPLICATE_SAME_ACCESS);
 }
 
 static int valentine_std_read(void *buf, int len) {
@@ -242,6 +243,10 @@ static int valentine_std_read(void *buf, int len) {
 
 static int valentine_std_write(const void *buf, int len) {
 	return valentine_saved_out ? valentine_pty_write(valentine_saved_out, buf, len) : -1;
+}
+
+static int valentine_std_err_write(const void *buf, int len) {
+	return valentine_saved_err ? valentine_pty_write(valentine_saved_err, buf, len) : -1;
 }
 
 static void valentine_pty_wait(void *process) { WaitForSingleObject(process, INFINITE); }

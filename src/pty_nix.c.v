@@ -16,6 +16,7 @@ fn C.valentine_pty_kill(pid int)
 fn C.valentine_close_fd(fd int)
 fn C.valentine_std_read(buf voidptr, len int) int
 fn C.valentine_std_write(buf voidptr, len int) int
+fn C.valentine_std_err_write(buf voidptr, len int) int
 fn C.valentine_single_instance(lock_path &char) int
 
 // The shells report to the UI like the Windows ones (see conpty_windows.c.v):

@@ -137,17 +137,6 @@ fn test_mcp_protocol() {
 	assert mcp_handle('not json', '').contains('-32700')
 }
 
-fn test_open_tasks_lists_unfinished_tasks_of_the_project() {
-	todos := '[{"id":1,"project":"valentine","title":"Installer","status":"todo","note":""},' +
-		'{"id":2,"project":"valentine","title":"Ship","status":"done","note":""},' +
-		'{"id":3,"project":"bones","title":"DNS","status":"todo","note":""},' +
-		'{"id":4,"project":"valentine","title":"Test fit","status":"in_progress","note":"after xterm 6"}]'
-	out := open_tasks(todos, 'valentine')
-	assert out.contains('#1 [todo] Installer') && out.contains('#4 [in_progress] Test fit (after xterm 6)')
-	assert !out.contains('Ship') && !out.contains('DNS')
-	assert open_tasks(todos, 'nothing') == ''
-	assert open_tasks('not json', 'valentine') == ''
-}
 
 fn test_panes_are_not_claude_child_sessions() {
 	os.setenv('CLAUDE_CODE_CHILD_SESSION', '1', true)

@@ -87,8 +87,9 @@ Tools: `list_panes`, `read_pane`, `run_command`, `send_text`, `open_pane`, `clos
 `ask_agent`, which types a message into another agent's pane and returns its answer.
 `todo_list`, `todo_add`, `todo_update` and `todo_delete` keep a per-project task board
 (to do → in progress → done) that you also see and edit under Sidebar → Todo; an agent's
-project defaults to the folder name of its pane. Agents are told to file what is left before
-they finish, and a new Claude session in a pane starts knowing the project's open tasks.
+project defaults to the folder name of its pane. The board stays out of the agent's way: it
+reads it only when you ask where you left off, closes the cards it finishes with a note, and
+files a card itself only for what must not be missed (a breaking change, a step left to you).
 
 Remote agents (a claude.ai connector) reach the same tools through the relay in `relay/`: set
 `MCP_SECRET` on the server, set the relay token under Sidebar → Relay, and add

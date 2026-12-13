@@ -28,10 +28,11 @@ const mcp_tools = r'[
 {"name": "todo_delete", "description": "Delete a task from the todo board.", "inputSchema": {"type": "object", "properties": {"id": {"type": "integer"}}, "required": ["id"]}}
 ]'
 
-// mcp_instructions tells every agent how to keep the todo board current across sessions.
-const mcp_instructions = 'Valentine keeps a todo board per project (the folder name of your pane), shared by every session and shown to the user in its sidebar. ' +
-	'Before starting work, call todo_list to see what is open. Move a task to in_progress when you start it and to done when it is finished. ' +
-	'Before you end your turn, todo_add whatever is still left to do: follow-ups, steps the user has to take, things you deferred, so a later session can pick them up.'
+// mcp_instructions: the board is the project's memory across sessions, read on demand only.
+const mcp_instructions = 'Valentine keeps a todo board per project (the folder name of your pane), shared by every session and shown to the user as cards in its sidebar. ' +
+	'Do not bring it up on your own. When the user asks what they did last, where they left off or what is open in this project, call todo_list and answer from it. ' +
+	'When you finish a task that is on the board, or the user hands you one, move it with todo_update and leave a one-line note of what was done. ' +
+	'Add a card with todo_add only for what a later session must not miss: a breaking change, a step the user has to take, or important work left unfinished. Not for routine edits.'
 
 struct Session {
 	port  int
@@ -124,8 +125,7 @@ fn post_valentine(path string, body string, pane string, wait time.Duration) !st
 }
 
 // run_hook is `valentine hook`: forwards the event on stdin to the pane's Valentine. It always
-// exits 0; it prints only the open tasks Valentine returns for SessionStart, which Claude
-// adds to the new session's context.
+// exits 0 and prints nothing: the todo board stays out of Claude's context until it asks.
 fn run_hook() {
 	pane := os.getenv('VALENTINE_PANE')
 	if pane == '' {
@@ -140,41 +140,12 @@ fn run_hook() {
 		}
 		body << buf[..n]
 	}
-	context := post_valentine('/hook', body.bytestr(), pane, 2 * time.second) or { '' }
-	if context != '' {
-		print(context)
-	}
+	// Never print() here: V's GUI startup points stdout at the pane's console, so anything
+	// printed paints over Claude's screen instead of reaching Claude.
+	post_valentine('/hook', body.bytestr(), pane, 2 * time.second) or {}
 }
 
-struct Todo {
-	id      int
-	project string
-	title   string
-	status  string
-	note    string
-}
-
-// open_tasks lists the unfinished tasks of a project on the todo board for a new session,
-// or '' when there are none.
-fn open_tasks(todos_json string, project string) string {
-	todos := json.decode([]Todo, todos_json) or { return '' }
-	mut lines := []string{}
-	for t in todos {
-		if t.project == project && t.status != 'done' {
-			note := if t.note == '' { '' } else { ' (${t.note})' }
-			lines << '- #${t.id} [${t.status}] ${t.title}${note}'
-		}
-	}
-	if lines.len == 0 {
-		return ''
-	}
-	return 'Open tasks for project "${project}" on the Valentine todo board (todo_* tools):\n' +
-		lines.join('\n') + '\nMention them to the user when relevant; move each one with todo_update as you work on it.'
-}
-
-// on_hook records the session for resume-after-restart and tells the window. For
-// SessionStart it answers with the open tasks of the session's project (its folder name,
-// as the todo_* tools default to).
+// on_hook records the session for resume-after-restart and tells the window.
 fn (mut app App) on_hook(pane string, body string) !string {
 	if !valid_id(pane) {
 		return error('bad pane')
@@ -194,14 +165,7 @@ fn (mut app App) on_hook(pane string, body string) !string {
 		session_id: session
 		message:    json_str(ev, 'message')
 	}).bytes(), .text_frame)
-	if event != 'SessionStart' {
-		return ''
-	}
-	parts := json_str(ev, 'cwd').split_any('\\/').filter(it != '')
-	if parts.len == 0 {
-		return ''
-	}
-	return open_tasks(app.store.get_config('ui_todos'), parts.last())
+	return ''
 }
 
 fn json_str(m map[string]json2.Any, key string) string {

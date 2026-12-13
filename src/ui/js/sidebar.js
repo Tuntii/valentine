@@ -84,11 +84,11 @@ function renderTodos() {
 
 function todoRow(t) {
   const next = TODO_NEXT[t.status], text = el('div');
-  text.append(el('b', '', { textContent: `#${t.id}  ${t.title}` }));
+  text.append(el('b', '', { textContent: t.title }));
   if (t.note) text.append(el('code', '', { textContent: t.note }));
   const agent = t.status !== 'done' && byId(t.pane);
-  if (agent) text.append(el('code', agent.badge.className, { textContent: `→ ${agent.title}  ${agent.badge.textContent || 'idle'}` }));
-  const row = el('div', 'item', { title: [t.title, t.note].filter(Boolean).join('\n') });
+  text.append(el('small', '', { textContent: `#${t.id}` + (agent ? `  → ${agent.title} · ${agent.badge.textContent || 'idle'}` : '') }));
+  const row = el('div', `item card ${t.status}`, { title: [t.title, t.note].filter(Boolean).join('\n') });
   row.append(text);
   if (t.status === 'done') row.style.opacity = 0.6;
   else {

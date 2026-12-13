@@ -90,11 +90,37 @@ Tools: `list_panes`, `read_pane`, `run_command`, `send_text`, `open_pane`, `clos
 project defaults to the folder name of its pane. The board stays out of the agent's way: it
 reads it only when you ask where you left off, closes the cards it finishes with a note, and
 files a card itself only for what must not be missed (a breaking change, a step left to you).
+`notify` shows a notification on the island (below), and `inbox` lists what is waiting for
+you: agents that need an answer or are at their turn, with their screen, and recent notifications.
 
 Remote agents (a claude.ai connector) reach the same tools through the relay in `relay/`: set
 `MCP_SECRET` on the server, set the relay token under Sidebar → Relay, and add
 `https://<mcp host>/mcp/<MCP_SECRET>` as the connector URL. Valentine must be running. Anyone
 with that URL can run commands on your PC.
+
+## Island (Windows)
+
+A pill at the top of the screen shows your Claude agents while you work in other apps:
+how many are working, at their turn or need you. When one needs you it grows for a moment;
+hover it for the list. **Allow** / **Deny** answer a permission prompt, **Reply** types a
+message to the agent, and clicking a row brings Valentine to that pane. It also lists new
+webhooks, `notify` calls from agents and, with a token, important GitHub notifications (review
+requests, mentions, assignments, CI, security alerts). It hides while Valentine or a fullscreen
+app is in front.
+
+Its tabs also hold what the island is for when no agent needs you: **Music** shows the song any
+player reports to Windows (Spotify, a browser tab...) with play/pause, previous and next, and its
+synced lyrics from lrclib.net, line by line, also on the pill while it plays. **Clipboard** keeps
+the last 8 texts you copied, in memory only (passwords copied from Valentine's vault or flagged
+by a password manager are skipped); click one to copy it again. **Files** is a shelf: drop files
+on the island, open them, show them in Explorer or drag them out into another app. **Timer**
+counts down from a preset or a time you type (`25`, `1:30`, `90s`, `1.5h`) on the pill and
+beeps when done.
+
+Sidebar → Island sets its position, size, colors and opacity, hiding when nothing is waiting,
+lyrics on or off (the song's title and artist go to lrclib.net), the GitHub token (notifications scope) and **Away**: while it is on, what a remote client
+(through the relay) types to an agent is marked as coming from you away from the PC, and
+remote agents call `inbox` to see what is waiting.
 
 ## Where things live
 

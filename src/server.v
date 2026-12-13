@@ -13,7 +13,7 @@ const index_html = $embed_file('ui/index.html')
 const app_css = $embed_file('ui/app.css')
 // One script from several files: they share a scope, as if they were one file.
 const app_js = [$embed_file('ui/js/tree.js'), $embed_file('ui/js/core.js'), $embed_file('ui/js/sidebar.js'),
-	$embed_file('ui/js/main.js')].map(it.to_string()).join('
+	$embed_file('ui/js/island.js'), $embed_file('ui/js/main.js')].map(it.to_string()).join('
 ')
 const xterm_js = $embed_file('ui/vendor/xterm.js')
 const xterm_css = $embed_file('ui/vendor/xterm.css')
@@ -25,7 +25,7 @@ const logo_png = $embed_file('../assets/valentine.png')
 
 // ui_config is what the UI may store for itself (sidebar notes, shortcuts, theme);
 // each value is opaque to the backend.
-const ui_config = ['notes', 'shortcuts', 'theme', 'colors', 'start_dir', 'http', 'feeds', 'vault', 'worf', 'relay', 'todos']
+const ui_config = ['notes', 'shortcuts', 'theme', 'colors', 'start_dir', 'http', 'feeds', 'vault', 'worf', 'relay', 'todos', 'island']
 
 // InMsg is every UI -> backend message; each type uses a subset of the fields.
 struct InMsg {
@@ -286,6 +286,15 @@ fn (mut app App) handle(mut c websocket.Client, m InMsg) ! {
 				app.paused.delete(m.pane_id)
 			}
 			app.pty_mu.unlock()
+		}
+		'island' { // the island's model, see islandWire in tree.js
+			island_update(m.data)
+		}
+		'island_lyrics' {
+			island_lyrics(m.data)
+		}
+		'island_noclip' {
+			island_noclip()
 		}
 		'log' { // the UI's errors and events
 			note('ui: ${m.data#[..2000]}')

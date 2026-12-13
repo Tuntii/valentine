@@ -20,6 +20,7 @@ function searchItems() {
     { text: 'Ports', hint: 'Sidebar', run: () => toggleSide(true, 'ports') },
     { text: 'HTTP request', hint: 'Sidebar', run: () => toggleSide(true, 'http') },
     { text: 'Settings', hint: 'Sidebar', run: () => toggleSide(true, 'look') },
+    { text: 'Island', hint: 'Sidebar', run: () => toggleSide(true, 'island') },
     ...panes.flatMap(p => [...p.servers].map(url => ({ text: `Open ${url}`, hint: tabName(p), run: () => openUrl(url) }))),
     ...Object.keys(PRESETS).map(n => ({ text: `Layout ${n}`, hint: 'Layout', run: () => applyPreset(n) })),
     ...Object.keys(THEMES).map(n => ({ text: `Theme: ${n}`, hint: 'Settings', run: () => pickTheme(n) })),

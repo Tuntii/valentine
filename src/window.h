@@ -118,12 +118,13 @@ static void valentine_window_init(void *hwnd) {
 
 // valentine_window_op carries out a title-bar action from the UI, on the window's thread:
 // 1 minimize, 2 maximize/restore, 3 close (to the tray), 4 drag, 5-7 resize from the
-// top edge, top-left or top-right corner.
+// top edge, top-left or top-right corner, 8 show and bring to the front (the island asks).
 static void valentine_window_op(void *hwnd, int op) {
 	HWND h = (HWND)hwnd;
 	if (op == 1) ShowWindow(h, SW_MINIMIZE);
 	else if (op == 2) ShowWindow(h, IsZoomed(h) ? SW_RESTORE : SW_MAXIMIZE);
 	else if (op == 3) PostMessageW(h, WM_CLOSE, 0, 0);
+	else if (op == 8) vw_show(h);
 	else if (op >= 4 && op <= 7) {
 		// Hand the press to Windows' own move/size loop: Aero Snap and drag-to-restore work.
 		static const WPARAM hit[] = { HTCAPTION, HTTOP, HTTOPLEFT, HTTOPRIGHT };

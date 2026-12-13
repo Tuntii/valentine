@@ -412,6 +412,7 @@ function touchVault() {
 // copySecret puts text on the clipboard and clears it after 30 s if it is still there.
 function copySecret(text) {
   touchVault();
+  send({ type: 'island_noclip' }); // not into the island's clipboard history
   navigator.clipboard.writeText(text).then(() => setTimeout(() => {
     navigator.clipboard.readText().then(t => t === text && navigator.clipboard.writeText('')).catch(() => {});
   }, 30000)).catch(() => {});
@@ -582,6 +583,7 @@ async function pollRelay() {
       hooks.unshift(ev);
       changed = true;
       if (relay.forward && !backlog) forwardHook(ev);
+      if (!backlog) islandNotify({ source: 'hook', title: `${ev.method} ${ev.name}`, detail: ev.ip, hook: ev.id });
     }
     hooks.splice(HOOKS_KEPT);
     changed ||= relayError !== '';

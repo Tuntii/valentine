@@ -119,6 +119,7 @@ function connect() {
     else if (m.type === 'claude') onClaude(byId(m.pane_id), m);
     else if (m.type === 'mcp') onMcp(m);
     else if (m.type === 'fetched') onFetched(m);
+    else if (m.type === 'island') onIsland(m.data);
   };
   // Reconnect in place: the terminals stay on screen (a reload would rebuild them from the
   // last save), and the backend's state on hello tells us what changed meanwhile.
@@ -170,6 +171,7 @@ function restore(m) {
   colors = parseList(cfg.colors, {});
   applyTheme(THEMES[cfg.theme] ? cfg.theme : 'Campbell', false); // before any terminal opens
   renderLook();
+  loadIsland(cfg.island); // after the theme: its accent is the island's default
   $('#startDir').value = cfg.start_dir || '';
   const http = parseList(cfg.http, {});
   for (const k of ['method', 'url', 'headers', 'body']) if (typeof http[k] === 'string') $('#httpForm').elements.namedItem(k).value = http[k];
@@ -392,6 +394,7 @@ function commandFinished(p, code) {
 }
 
 function setStatus(p, status, detail) {
+  const was = p.badge.classList[1];
   p.badge.className = 'badge ' + status;
   p.badge.title = status === 'claude-ask' ? detail || '' : '';
   p.badge.textContent = {
@@ -400,6 +403,7 @@ function setStatus(p, status, detail) {
   }[status] || '';
   renderTabs();
   if (todos.some(t => t.pane === p.id)) renderTodos(); // its cards show the agent's state
+  islandPaneChanged(p, was, status);
 }
 
 // ---- Claude Code (events from its hooks, see claude.v) -----------------------
@@ -418,7 +422,8 @@ function onClaude(p, m) {
       break;
     case 'Stop':
       p.stopCount = (p.stopCount || 0) + 1;
-      setStatus(p, p === active ? 'claude' : 'claude-wait');
+      // The active pane counts as seen only while Valentine is in front.
+      setStatus(p, p === active && document.hasFocus() ? 'claude' : 'claude-wait');
       break;
     case 'Notification':
       setStatus(p, 'claude-ask', m.message);
@@ -631,7 +636,8 @@ async function onMcp(m) {
   try {
     const { tool, args, from } = JSON.parse(m.payload);
     if (!Object.hasOwn(MCP_TOOLS, tool)) throw new Error(`unknown tool ${tool}`);
-    res = { text: await MCP_TOOLS[tool](args || {}, from ? byId(from) : null), is_error: false };
+    const remote = from === '@relay'; // a remote client through the relay (claude.v)
+    res = { text: await MCP_TOOLS[tool](args || {}, remote ? null : byId(from), remote), is_error: false };
   } catch (e) {
     res = { text: String(e?.message || e), is_error: true };
   }
@@ -696,10 +702,12 @@ const MCP_TOOLS = {
     return code === null ? `still running after ${secs}s (left running)\n${out}` : `exit code ${code}\n${out}`;
   },
 
-  send_text: ({ pane, text, enter = true }) => {
+  send_text: ({ pane, text, enter = true }, from, remote) => {
     const p = findPane(pane);
     if (!p.running) throw new Error('that pane has no running shell');
-    send({ type: 'input', pane_id: p.id, data: String(text ?? '') + (enter ? '\r' : '') });
+    // A message to an agent from you while away says so; keystrokes for a prompt stay as they are.
+    const msg = remote && island.away && p.inClaude && enter && islandStatus(p) !== 'claude-ask' && String(text ?? '').trim().length > 1;
+    send({ type: 'input', pane_id: p.id, data: (msg ? AWAY_PREFIX : '') + String(text ?? '') + (enter ? '\r' : '') });
     if (enter) commandStarted(p);
     return 'sent';
   },
@@ -716,7 +724,7 @@ const MCP_TOOLS = {
     return 'closed';
   },
 
-  ask_agent: async ({ pane, message, timeout_seconds = 300 }, from) => {
+  ask_agent: async ({ pane, message, timeout_seconds = 300 }, from, remote) => {
     const p = findPane(pane);
     if (from === p) throw new Error('that is your own pane');
     if (!p.running) throw new Error('that pane has no running shell');
@@ -727,7 +735,7 @@ const MCP_TOOLS = {
     if (from) from.asking = true;
     try {
       const stops = p.stopCount || 0, sentAt = Date.now();
-      await typeToAgent(p, `[Valentine message from ${from ? from.title : 'an agent'}] ${message}`);
+      await typeToAgent(p, remote && island.away ? AWAY_PREFIX + message : `[Valentine message from ${from ? from.title : 'an agent'}] ${message}`);
       const deadline = sentAt + secs * 1000;
       for (;;) {
         await sleep(500);
@@ -975,6 +983,7 @@ function renderTabs() {
     t.append(tabName(p));
     return t;
   }));
+  islandSync(); // the island shows the same states and names
 }
 
 // pickPane focuses p; with a pane maximized, p takes its place, like switching tabs.

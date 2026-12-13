@@ -78,3 +78,51 @@ function parseHeaders(text) {
   }
   return headers;
 }
+
+// ---- island (the pill at the top of the screen, island.h) ------------------------
+
+// islandSummary is the collapsed pill's text: agents by how much they need you, then
+// unread notifications.
+function islandSummary(statuses, unread, away) {
+  const count = s => statuses.filter(x => x === s).length;
+  const parts = [[count('claude-ask'), 'needs you'], [count('claude-wait'), 'your turn'], [count('claude-busy'), 'working'], [unread, 'new']]
+    .filter(([n]) => n).map(([n, text]) => `${n} ${text}`);
+  return (parts.join(' · ') || 'Valentine') + (away ? ' · away' : '');
+}
+
+// islandWire encodes the island's model the way island.h reads it: one item per line,
+// fields split by tabs. Text loses its tabs and line breaks and is cut to what fits.
+function islandWire({ cfg, sum, urgent, alert, rows }) {
+  const clean = (v, max) => String(v ?? '').replace(/[\t\r\n]+/g, ' ').trim().slice(0, max);
+  return [
+    ['cfg', cfg.on ? 1 : 0, cfg.pos, cfg.size, cfg.bg, cfg.accent, cfg.opacity, cfg.hideIdle ? 1 : 0],
+    ['sum', clean(sum, 150), urgent ? 1 : 0],
+    ['alert', alert.seq, alert.color, clean(alert.title, 150), clean(alert.detail, 300)],
+    ...rows.slice(0, 7).map(r => ['row', clean(r.key, 60), r.color, clean(r.title, 150), clean(r.detail, 300), (r.buttons || []).join(',')]),
+  ].map(f => f.map(v => clean(v, 300)).join('\t')).join('\n');
+}
+
+// parseLrc reads synced lyrics ("[01:02.50] line", several stamps per line allowed) into
+// [milliseconds, text] pairs in time order.
+function parseLrc(lrc) {
+  const out = [];
+  for (const line of String(lrc || '').split(/\r?\n/)) {
+    const stamps = [...line.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)];
+    if (!stamps.length) continue;
+    const text = line.slice(stamps.at(-1).index + stamps.at(-1)[0].length).replace(/\t/g, ' ').trim();
+    for (const m of stamps) out.push([Math.round((Number(m[1]) * 60 + Number(m[2])) * 1000), text]);
+  }
+  return out.sort((a, b) => a[0] - b[0]);
+}
+
+// GitHub notification reasons worth interrupting you for.
+const GITHUB_IMPORTANT = new Set(['review_requested', 'mention', 'team_mention', 'assign', 'security_alert', 'ci_activity']);
+
+// githubLink turns a notification's API subject URL into its page on github.com.
+function githubLink(n) {
+  const repo = n.repository?.html_url || 'https://github.com/notifications';
+  const m = /\/repos\/[^/]+\/[^/]+\/(pulls|issues|commits|releases)\/([^/]+)$/.exec(n.subject?.url || '');
+  if (!m) return n.reason === 'ci_activity' ? repo + '/actions' : repo;
+  if (m[1] === 'releases') return repo + '/releases';
+  return `${repo}/${{ pulls: 'pull', issues: 'issues', commits: 'commit' }[m[1]]}/${m[2]}`;
+}

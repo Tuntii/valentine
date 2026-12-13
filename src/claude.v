@@ -25,14 +25,17 @@ const mcp_tools = r'[
 {"name": "todo_list", "description": "List the tasks of a project in the Valentine todo board (like a Jira board): id, title, status (todo, in_progress, done) and note. Use it to see where the work stands before starting and keep it current as you go.", "inputSchema": {"type": "object", "properties": {"project": {"type": "string", "description": "Project name. Defaults to the folder name of the directory of your pane; * lists every project."}}}},
 {"name": "todo_add", "description": "Add a task to the todo board of a project. Returns the new task.", "inputSchema": {"type": "object", "properties": {"title": {"type": "string"}, "project": {"type": "string", "description": "Defaults to the folder name of the directory of your pane."}, "status": {"type": "string", "enum": ["todo", "in_progress", "done"]}, "note": {"type": "string"}}, "required": ["title"]}},
 {"name": "todo_update", "description": "Change a task: move it to another status (todo, in_progress, done), rename it, edit its note or move it to another project.", "inputSchema": {"type": "object", "properties": {"id": {"type": "integer"}, "status": {"type": "string", "enum": ["todo", "in_progress", "done"]}, "title": {"type": "string"}, "note": {"type": "string"}, "project": {"type": "string"}}, "required": ["id"]}},
-{"name": "todo_delete", "description": "Delete a task from the todo board.", "inputSchema": {"type": "object", "properties": {"id": {"type": "integer"}}, "required": ["id"]}}
+{"name": "todo_delete", "description": "Delete a task from the todo board.", "inputSchema": {"type": "object", "properties": {"id": {"type": "integer"}}, "required": ["id"]}},
+{"name": "notify", "description": "Show a notification to the user on the Valentine island at the top of their screen, even while they are in another app. For what the user must see now: a long job finished or failed, something that needs their decision. Not for progress updates.", "inputSchema": {"type": "object", "properties": {"title": {"type": "string"}, "body": {"type": "string"}, "url": {"type": "string", "description": "http(s) link opened when the user clicks the notification."}}, "required": ["title"]}},
+{"name": "inbox", "description": "What is waiting for the user: agents that need an answer or are at their turn (with the last lines of their screen), recent notifications (webhooks, GitHub, agents), and whether away mode is on. Answer an agent with send_text or ask_agent.", "inputSchema": {"type": "object", "properties": {}}}
 ]'
 
 // mcp_instructions: the board is the project's memory across sessions, read on demand only.
 const mcp_instructions = 'Valentine keeps a todo board per project (the folder name of your pane), shared by every session and shown to the user as cards in its sidebar. ' +
 	'Do not bring it up on your own. When the user asks what they did last, where they left off or what is open in this project, call todo_list and answer from it. ' +
 	'When you finish a task that is on the board, or the user hands you one, move it with todo_update and leave a one-line note of what was done. ' +
-	'Add a card with todo_add only for what a later session must not miss: a breaking change, a step the user has to take, or important work left unfinished. Not for routine edits.'
+	'Add a card with todo_add only for what a later session must not miss: a breaking change, a step the user has to take, or important work left unfinished. Not for routine edits. ' +
+	'When the user asks what is waiting for them or what happened while they were away, call inbox.'
 
 struct Session {
 	port  int
@@ -215,7 +218,8 @@ fn mcp_reply(line string, out_mu &sync.Mutex) {
 	out_mu.unlock()
 }
 
-// from: the pane the agent runs in, '' when it is not in one (a service, a remote client).
+// from: the pane the agent runs in, '' when it is not in one (a service), '@relay' for a
+// remote client.
 fn mcp_handle(line string, from string) string {
 	req := (json2.decode[json2.Any](line) or { return rpc_error('null', -32700, 'parse error') }).as_map()
 	id_any := req['id'] or { return '' } // a notification: no reply
@@ -286,7 +290,7 @@ fn (mut app App) remote_mcp() {
 }
 
 fn relay_answer(base string, token string, job RelayJob) {
-	resp := mcp_handle(job.body, '')
+	resp := mcp_handle(job.body, '@relay') // the UI marks what remote clients type (away mode)
 	relay_fetch(.post, '${base}/api/mcp/reply?id=${job.id}', token, resp, 15 * time.second) or {
 		note('remote MCP: cannot answer the relay: ${err}')
 	}

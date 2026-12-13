@@ -5,8 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const code = fs.readFileSync(path.join(__dirname, 'tree.js'), 'utf8');
-const { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders } =
-  new Function(`${code}\nreturn { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders };`)();
+const { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc } =
+  new Function(`${code}\nreturn { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc };`)();
 
 const tests = {
   'sanitize keeps a valid tree': () => {
@@ -43,6 +43,41 @@ const tests = {
   },
   'parseHeaders reads name: value lines': () => {
     assert.deepEqual(parseHeaders('Authorization: Bearer a:b\n\nbad line\n Accept : json \n:x'), { Authorization: 'Bearer a:b', Accept: 'json' });
+  },
+  'islandSummary counts agents by urgency, then unread notifications': () => {
+    assert.equal(islandSummary(['claude-busy', 'claude-ask', 'claude-busy', 'claude', undefined], 0, false), '1 needs you · 2 working');
+    assert.equal(islandSummary(['claude-wait'], 3, true), '1 your turn · 3 new · away');
+    assert.equal(islandSummary([], 0, false), 'Valentine');
+  },
+  'islandWire writes one item per line with tab-free fields': () => {
+    const wire = islandWire({
+      cfg: { on: true, pos: 'center', size: 'M', bg: '#000000', accent: '#4cc2ff', opacity: 90, hideIdle: false },
+      sum: '1 needs you', urgent: true, alert: { seq: 2, color: '#ff9f0a', title: 'api', detail: 'needs\tyour\npermission' },
+      rows: [{ key: 'pane:p1', color: '#ff9f0a', title: 'api', detail: 'Claude needs your permission', buttons: ['allow', 'deny'] }],
+    });
+    assert.deepEqual(wire.split('\n').map(l => l.split('\t')), [
+      ['cfg', '1', 'center', 'M', '#000000', '#4cc2ff', '90', '0'],
+      ['sum', '1 needs you', '1'],
+      ['alert', '2', '#ff9f0a', 'api', 'needs your permission'],
+      ['row', 'pane:p1', '#ff9f0a', 'api', 'Claude needs your permission', 'allow,deny'],
+    ]);
+    const many = islandWire({ cfg: {}, sum: '', alert: { seq: 0 }, rows: Array.from({ length: 9 }, (_, i) => ({ key: 'k' + i })) });
+    assert.equal(many.split('\n').length, 3 + 7); // the island shows 7 rows
+  },
+  'parseLrc reads synced lyrics in time order': () => {
+    assert.deepEqual(parseLrc('[ar: x]\n[00:30.64] Like the legend\n[01:02.5][00:10.00]Chorus\r\n\n[00:40.00]\nplain'), [
+      [10000, 'Chorus'], [30640, 'Like the legend'], [40000, ''], [62500, 'Chorus'],
+    ]);
+    assert.deepEqual(parseLrc(null), []);
+  },
+  'githubLink opens the page behind a notification': () => {
+    const repo = { html_url: 'https://github.com/o/r' }, api = 'https://api.github.com/repos/o/r';
+    assert.equal(githubLink({ repository: repo, subject: { url: api + '/pulls/12' } }), 'https://github.com/o/r/pull/12');
+    assert.equal(githubLink({ repository: repo, subject: { url: api + '/issues/3' } }), 'https://github.com/o/r/issues/3');
+    assert.equal(githubLink({ repository: repo, subject: { url: api + '/commits/abc' } }), 'https://github.com/o/r/commit/abc');
+    assert.equal(githubLink({ repository: repo, subject: { url: api + '/releases/9' } }), 'https://github.com/o/r/releases');
+    assert.equal(githubLink({ repository: repo, reason: 'ci_activity', subject: { url: null } }), 'https://github.com/o/r/actions');
+    assert.ok(GITHUB_IMPORTANT.has('review_requested') && !GITHUB_IMPORTANT.has('subscribed'));
   },
 };
 

@@ -188,3 +188,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .card b, .card code { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .card code { margin-top: 4px; -webkit-line-clamp: 2; }
 .card small { display: block; margin-top: 6px; font: 11px var(--mono); color: var(--dim); }
+/* Island settings: checkboxes and the opacity slider keep their natural size. */
+#side .check { display: flex; align-items: center; gap: 8px; line-height: 1.4; }
+#side .check input, #side input[type="range"] { flex: none; width: auto; padding: 0; accent-color: var(--accent); }
+#side input[type="range"] { width: 100%; }

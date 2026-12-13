@@ -40,6 +40,7 @@
     <hr>
     <button data-tab="worf">worf</button>
     <button data-tab="feeds">Feeds</button>
+    <button data-tab="island">Island</button>
     <button data-tab="look">Settings</button>
   </nav>
   <section data-tab="notes">
@@ -129,6 +130,26 @@
     </form>
     <div id="httpMeta" class="msg"></div>
     <pre id="httpOut" hidden></pre>
+  </section>
+  <section data-tab="island" hidden>
+    <form id="islandForm" class="add">
+      <label class="check"><input type="checkbox" name="on"> Show the island at the top of the screen</label>
+      <div class="row">
+        <select name="pos" aria-label="Position"><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select>
+        <select name="size" aria-label="Size"><option value="S">Small</option><option value="M">Medium</option><option value="L">Large</option></select>
+      </div>
+      <label class="color"><input type="color" name="bg"> Background</label>
+      <label class="color"><input type="color" name="accent"> Accent</label>
+      <h4>Opacity</h4>
+      <input type="range" name="opacity" min="40" max="100" step="5" aria-label="Opacity">
+      <label class="check"><input type="checkbox" name="hideIdle"> Hide when no agent or notification is waiting</label>
+      <label class="check"><input type="checkbox" name="lyrics"> Lyrics for the playing song (looks up its title and artist on lrclib.net)</label>
+      <label class="check"><input type="checkbox" name="away"> Away: I answer through the relay (remote agents call inbox)</label>
+      <h4>GitHub token for notifications (notifications scope). Stored unencrypted, like notes.</h4>
+      <input name="github" type="password" autocomplete="off" placeholder="paste token">
+      <div id="islandMsg" class="msg err" hidden></div>
+    </form>
+    <h4>Hidden while Valentine or a fullscreen app is in front. Hover it for agents, music, the clipboard history (memory only), a file shelf (drop files on it) and a timer; agents can post to it with the notify tool.</h4>
   </section>
   <section data-tab="look" hidden>
     <h4>New terminals start in (empty: your home folder)</h4>

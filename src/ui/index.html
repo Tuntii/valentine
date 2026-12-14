@@ -176,10 +176,12 @@
   <div class="snote">
     <div class="shead">
       <span id="notePath"></span>
+      <button id="noteGraphBtn" title="Notes and their [[links]]">Graph</button>
       <button id="noteMode">Edit</button>
       <button id="noteSave" title="Ctrl+S" disabled>Save</button>
     </div>
     <div id="noteView" class="md"></div>
+    <canvas id="noteGraph" aria-label="Graph of the notes" hidden></canvas>
     <textarea id="noteEdit" spellcheck="false" aria-label="Note" hidden></textarea>
     <div id="noteBack"></div>
   </div>

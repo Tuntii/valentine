@@ -78,7 +78,8 @@ Double-click a pane's label to rename it.
 `` Ctrl+` `` opens a layer over the grid with a notes vault and one more pane, the Sentry pane,
 meant for an orchestrating agent. The vault is a folder of markdown files (Settings → Sentry folder,
 by default `~/Documents/GitHub/sentry`): a tree of its notes, reading and editing them, `[[wikilinks]]`
-(a link to a missing note creates it), the notes that link to the open one, and full-text search.
+(a link to a missing note creates it), the notes that link to the open one, full-text search, and
+a graph of the notes and their links (Graph: drag to pan, wheel to zoom, click a note to open it).
 A note changed on disk by an agent or git is reloaded; saving over such a change asks to be
 repeated. The Sentry pane starts in that folder and runs the Sentry command (`claude` by
 default). It is not part of the grid: closing the layer only hides it, its shell keeps running,

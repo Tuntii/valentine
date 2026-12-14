@@ -229,3 +229,49 @@ function mdToHtml(md) {
   flush(); endList();
   return out.join('\n');
 }
+
+// noteGraph turns the vault into a graph: every note a node, every [[wikilink]] between two
+// notes an edge (once per pair, either direction). Links to missing notes draw nothing.
+function noteGraph(notes) {
+  const nodes = [...notes.keys()].sort(), at = new Map(nodes.map((p, i) => [p, i])), seen = new Set(), edges = [];
+  for (const p of nodes) {
+    for (const t of noteLinks(notes.get(p))) {
+      const q = resolveNote(t, nodes);
+      if (!q || q === p) continue;
+      const [a, b] = [at.get(p), at.get(q)].sort((x, y) => x - y);
+      if (!seen.has(a + ',' + b)) { seen.add(a + ',' + b); edges.push([a, b]); }
+    }
+  }
+  return { nodes, edges };
+}
+
+// layoutGraph places a graph's nodes with a force simulation: they repel, edges pull, and
+// a weak pull to the middle keeps lone notes near. prev (path -> {x, y}) keeps nodes that
+// were already placed where they were, so a changed vault does not reshuffle the picture.
+// Deterministic: new nodes start on a circle, not at random.
+// shortcut: O(n²) per step, so big vaults get fewer steps (rougher) instead of freezing the
+// window; a quadtree (Barnes-Hut) would be the upgrade if thousands of notes become common.
+function layoutGraph({ nodes, edges }, prev = new Map(), steps = Math.max(20, Math.min(300, Math.floor(3e7 / (nodes.length ** 2 + 1))))) {
+  const n = nodes.length, pos = nodes.map((p, i) => prev.get(p) ? { ...prev.get(p) }
+    : { x: 200 * Math.cos(2.4 * i) * Math.sqrt(i + 1) / Math.sqrt(n), y: 200 * Math.sin(2.4 * i) * Math.sqrt(i + 1) / Math.sqrt(n) });
+  for (let s = 0; s < steps; s++) {
+    const heat = 1 - s / steps, f = pos.map(() => ({ x: 0, y: 0 }));
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        const dx = pos[i].x - pos[j].x, dy = pos[i].y - pos[j].y, d2 = Math.max(dx * dx + dy * dy, 1), k = 900 / d2;
+        f[i].x += dx * k; f[i].y += dy * k; f[j].x -= dx * k; f[j].y -= dy * k;
+      }
+      f[i].x -= pos[i].x * 0.05; f[i].y -= pos[i].y * 0.05;
+    }
+    for (const [a, b] of edges) {
+      const dx = pos[b].x - pos[a].x, dy = pos[b].y - pos[a].y, k = 0.05;
+      f[a].x += dx * k; f[a].y += dy * k; f[b].x -= dx * k; f[b].y -= dy * k;
+    }
+    for (let i = 0; i < n; i++) {
+      const len = Math.hypot(f[i].x, f[i].y), max = 20 * heat + 0.5; // cooling: big moves first, then settle
+      if (len > max) { f[i].x *= max / len; f[i].y *= max / len; }
+      pos[i].x += f[i].x; pos[i].y += f[i].y;
+    }
+  }
+  return pos;
+}

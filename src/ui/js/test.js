@@ -5,8 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const code = fs.readFileSync(path.join(__dirname, 'tree.js'), 'utf8');
-const { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, mdToHtml } =
-  new Function(`${code}\nreturn { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, mdToHtml };`)();
+const { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, mdToHtml, noteGraph, layoutGraph } =
+  new Function(`${code}\nreturn { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, mdToHtml, noteGraph, layoutGraph };`)();
 
 const tests = {
   'sanitize keeps a valid tree': () => {
@@ -111,6 +111,23 @@ const tests = {
     assert.ok(html.includes('<a data-note="Note">alias</a>') && html.includes('<a data-url="https://x.y/&quot;q">l</a>'));
     assert.ok(html.includes('<li>☑ done</li>') && html.includes('<pre><code>&lt;b&gt;</code></pre>'));
     assert.ok(!mdToHtml('[x](javascript:alert(1))').includes('data-url'));
+  },
+  'noteGraph has a node per note and one edge per linked pair': () => {
+    const notes = new Map([['a.md', '[[b]] [[b|again]] [[a]] [[missing]]'], ['b.md', '[[a]]'], ['dir/c.md', '[[b]]'], ['lone.md', '']]);
+    const { nodes, edges } = noteGraph(notes);
+    assert.deepEqual(nodes, ['a.md', 'b.md', 'dir/c.md', 'lone.md']);
+    assert.deepEqual(edges, [[0, 1], [1, 2]]); // a↔b once, no self-link, no missing note
+  },
+  'layoutGraph is deterministic, pulls linked notes together and keeps placed ones': () => {
+    const G = noteGraph(new Map([['a.md', '[[b]]'], ['b.md', ''], ['c.md', ''], ['d.md', '']]));
+    const p1 = layoutGraph(G), p2 = layoutGraph(G);
+    assert.deepEqual(p1, p2);
+    assert.ok(p1.every(p => Number.isFinite(p.x) && Number.isFinite(p.y)));
+    const d = (i, j) => Math.hypot(p1[i].x - p1[j].x, p1[i].y - p1[j].y);
+    assert.ok(d(0, 1) < d(2, 3), 'linked a-b closer than unlinked c-d');
+    const kept = layoutGraph(G, new Map(G.nodes.map((n, i) => [n, p1[i]])), 0);
+    assert.deepEqual(kept, p1);
+    assert.deepEqual(layoutGraph({ nodes: [], edges: [] }), []);
   },
 };
 

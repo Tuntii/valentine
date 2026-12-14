@@ -229,3 +229,5 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .md li.sub { margin-left: 20px; }
 #noteBack { max-height: 30%; overflow-y: auto; padding: 6px 12px 10px; border-top: 1px solid var(--line); }
 #noteBack h4 { margin: 4px 0; font-size: 12px; font-weight: 400; color: var(--dim); }
+#noteGraph { flex: 1; min-height: 0; width: 100%; touch-action: none; }
+.shead button.on { color: var(--accent); border-color: var(--accent); }

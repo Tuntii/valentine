@@ -75,6 +75,7 @@ async function loadVault() {
     }
     if (!changed) return;
     renderNoteList();
+    if (graph.on) layoutNotes();
     const now = vaultNotes.get(openNote.path);
     if (openNote.path && now !== undefined && now !== openNote.base) {
       if (!openNote.dirty) showNoteText(now);
@@ -145,11 +146,14 @@ function renderNote() {
   const n = openNote;
   $('#notePath').textContent = n.path ? n.path + (n.dirty ? ' •' : '') : 'Pick a note';
   $('#noteSave').disabled = !n.dirty;
-  $('#noteMode').hidden = !n.path;
+  $('#noteMode').hidden = !n.path || graph.on;
   $('#noteMode').textContent = n.editing ? 'Read' : 'Edit';
-  $('#noteEdit').hidden = !n.editing;
-  $('#noteView').hidden = n.editing;
-  if (!n.editing) $('#noteView').innerHTML = mdToHtml($('#noteEdit').value); // escaped by mdInline
+  $('#noteGraphBtn').classList.toggle('on', graph.on);
+  $('#noteGraph').hidden = !graph.on;
+  $('#noteEdit').hidden = !n.editing || graph.on;
+  $('#noteView').hidden = n.editing || graph.on;
+  if (graph.on) drawGraph();
+  else if (!n.editing) $('#noteView').innerHTML = mdToHtml($('#noteEdit').value); // escaped by mdInline
   renderBacklinks();
 }
 
@@ -203,6 +207,114 @@ function renderNoteList() {
   box.replaceChildren(...build(root, ''));
   if (!vaultNotes.size) box.append(el('div', 'empty', { textContent: `No notes in ${sentryDir()} yet` }));
 }
+
+// ---- graph: notes as nodes, [[wikilinks]] as edges -----------------------------
+// Drawn on a canvas in vault coordinates; view (cx, cy, k) maps them to the screen.
+// Drag pans, the wheel zooms, a click on a node opens that note.
+
+const graph = { on: false, data: null, pos: new Map(), cx: 0, cy: 0, k: 1, drag: null };
+
+function setGraph(on) {
+  graph.on = on;
+  if (on) { layoutNotes(); fitGraph(); }
+  renderNote();
+}
+
+// layoutNotes rebuilds the graph from the notes; nodes already placed stay where they are.
+function layoutNotes() {
+  graph.data = noteGraph(vaultNotes);
+  const pos = layoutGraph(graph.data, graph.pos);
+  graph.pos = new Map(graph.data.nodes.map((p, i) => [p, pos[i]]));
+  drawGraph();
+}
+
+function fitGraph() {
+  const c = $('#noteGraph'), ps = [...graph.pos.values()];
+  if (!ps.length) return;
+  const xs = ps.map(p => p.x), ys = ps.map(p => p.y);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  graph.cx = (x0 + x1) / 2;
+  graph.cy = (y0 + y1) / 2;
+  graph.k = Math.min((c.clientWidth || 600) / (x1 - x0 + 120), (c.clientHeight || 400) / (y1 - y0 + 120), 2);
+  drawGraph();
+}
+
+const toScreen = (p, w, h) => [w / 2 + (p.x - graph.cx) * graph.k, h / 2 + (p.y - graph.cy) * graph.k];
+
+function drawGraph() {
+  const c = $('#noteGraph'), w = c.clientWidth, h = c.clientHeight, dpr = devicePixelRatio || 1;
+  if (!graph.on || !graph.data || !w) return;
+  c.width = w * dpr;
+  c.height = h * dpr;
+  const g = c.getContext('2d'), css = getComputedStyle(document.documentElement), color = v => css.getPropertyValue(v).trim();
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const { nodes, edges } = graph.data, sel = nodes.indexOf(openNote.path), deg = nodes.map(() => 0), near = new Set([sel]);
+  for (const [a, b] of edges) {
+    deg[a]++; deg[b]++;
+    if (a === sel) near.add(b);
+    if (b === sel) near.add(a);
+  }
+  const xy = nodes.map(p => toScreen(graph.pos.get(p), w, h));
+  g.lineWidth = 1;
+  for (const [a, b] of edges) {
+    g.strokeStyle = a === sel || b === sel ? color('--accent') : color('--menu-line');
+    g.beginPath(); g.moveTo(...xy[a]); g.lineTo(...xy[b]); g.stroke();
+  }
+  g.font = '11px Segoe UI, sans-serif';
+  g.textAlign = 'center';
+  nodes.forEach((p, i) => {
+    const [x, y] = xy[i], r = 3 + Math.sqrt(deg[i]) * 1.5;
+    g.fillStyle = i === sel ? color('--accent') : near.has(i) || sel < 0 ? color('--fg') : color('--dim');
+    g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.fill();
+    if (nodes.length <= 60 || near.has(i) || graph.k > 1.5) g.fillText(p.split('/').pop().replace(/\.md$/i, ''), x, y + r + 12);
+  });
+}
+
+// graphHit is the note under the pointer, or ''.
+function graphHit(e) {
+  const c = $('#noteGraph'), r = c.getBoundingClientRect();
+  let best = '', bestD = 12;
+  for (const [p, pos] of graph.pos) {
+    const [x, y] = toScreen(pos, r.width, r.height), d = Math.hypot(x - (e.clientX - r.left), y - (e.clientY - r.top));
+    if (d < bestD) { best = p; bestD = d; }
+  }
+  return best;
+}
+
+$('#noteGraphBtn').onclick = () => setGraph(!graph.on);
+$('#noteGraph').onpointerdown = e => {
+  $('#noteGraph').setPointerCapture(e.pointerId);
+  graph.drag = { x: e.clientX, y: e.clientY, moved: false };
+};
+$('#noteGraph').onpointermove = e => {
+  const d = graph.drag;
+  $('#noteGraph').style.cursor = graphHit(e) ? 'pointer' : '';
+  if (!d) return;
+  if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 3) d.moved = true;
+  if (!d.moved) return;
+  graph.cx -= (e.clientX - d.x) / graph.k;
+  graph.cy -= (e.clientY - d.y) / graph.k;
+  d.x = e.clientX;
+  d.y = e.clientY;
+  drawGraph();
+};
+$('#noteGraph').onpointerup = e => {
+  const click = graph.drag && !graph.drag.moved;
+  graph.drag = null;
+  const p = click && graphHit(e);
+  if (p) { graph.on = false; openNote.path === p ? renderNote() : pickNote(p); }
+};
+$('#noteGraph').onwheel = e => { // zoom around the pointer
+  e.preventDefault();
+  const r = $('#noteGraph').getBoundingClientRect(), k = Math.min(8, Math.max(0.1, graph.k * Math.exp(-e.deltaY / 500)));
+  const mx = e.clientX - r.left - r.width / 2, my = e.clientY - r.top - r.height / 2;
+  graph.cx += mx / graph.k - mx / k;
+  graph.cy += my / graph.k - my / k;
+  graph.k = k;
+  drawGraph();
+};
+new ResizeObserver(drawGraph).observe($('#noteGraph'));
 
 // ---- settings and events ---------------------------------------------------------
 

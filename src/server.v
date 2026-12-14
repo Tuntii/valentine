@@ -13,7 +13,7 @@ const index_html = $embed_file('ui/index.html')
 const app_css = $embed_file('ui/app.css')
 // One script from several files: they share a scope, as if they were one file.
 const app_js = [$embed_file('ui/js/tree.js'), $embed_file('ui/js/core.js'), $embed_file('ui/js/sidebar.js'),
-	$embed_file('ui/js/island.js'), $embed_file('ui/js/main.js')].map(it.to_string()).join('
+	$embed_file('ui/js/island.js'), $embed_file('ui/js/sentry.js'), $embed_file('ui/js/main.js')].map(it.to_string()).join('
 ')
 const xterm_js = $embed_file('ui/vendor/xterm.js')
 const xterm_css = $embed_file('ui/vendor/xterm.css')
@@ -25,7 +25,7 @@ const logo_png = $embed_file('../assets/valentine.png')
 
 // ui_config is what the UI may store for itself (sidebar notes, shortcuts, theme);
 // each value is opaque to the backend.
-const ui_config = ['notes', 'shortcuts', 'theme', 'colors', 'start_dir', 'http', 'feeds', 'vault', 'worf', 'relay', 'todos', 'island']
+const ui_config = ['notes', 'shortcuts', 'theme', 'colors', 'start_dir', 'http', 'feeds', 'vault', 'worf', 'relay', 'todos', 'island', 'sentry']
 
 // InMsg is every UI -> backend message; each type uses a subset of the fields.
 struct InMsg {
@@ -50,6 +50,8 @@ struct InMsg {
 	method      string // fetch: defaults to GET
 	headers     string // fetch: a JSON object
 	pid         int    // kill_pid
+	path        string // vault_*: a note, relative to the vault root
+	base        string // vault_write: the text the window loaded; enabled forces the write
 }
 
 // UiRequest asks the window to do something only it can (read a terminal's screen,
@@ -68,6 +70,7 @@ struct StateMsg {
 	autostart bool
 	shells    []string
 	panes     []PaneRow
+	sentry_dir string // the Sentry folder when Settings name none
 	config    map[string]string
 }
 
@@ -263,6 +266,17 @@ fn (mut app App) handle(mut c websocket.Client, m InMsg) ! {
 				body:   git_branch(m.cwd)
 			}).bytes(), .text_frame)
 		}
+		'vault_list', 'vault_read', 'vault_write' { // body: the list as JSON, or the note
+			mut res := FetchMsg{
+				kind:   'fetched'
+				req_id: m.req_id
+			}
+			res.body = app.vault_op(m) or {
+				res.error = err.msg()
+				''
+			}
+			app.send(json.encode(res).bytes(), .text_frame)
+		}
 		'ports' {
 			spawn app.list_ports(m.req_id)
 		}
@@ -332,6 +346,7 @@ fn (mut app App) attach(mut c websocket.Client) ! {
 		win_build: conpty_build()
 		autostart: autostart_enabled()
 		shells:    available_shells()
+		sentry_dir: sentry_default()
 		panes:     panes
 		config:    config
 	})

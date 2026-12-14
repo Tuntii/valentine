@@ -59,7 +59,7 @@ let theme = 'Campbell', colors = {}, termTheme, shortcuts = [], zoomed = false;
 const nativeWindow = window.valentine_window; // absent in the Edge app-window fallback
 
 const $ = s => document.querySelector(s);
-const byId = id => panes.find(p => p.id === id);
+const byId = id => (id === SENTRY_ID ? sentry : panes.find(p => p.id === id)); // per output frame: no array copy
 function el(tag, cls, props) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -135,7 +135,7 @@ function resync(m) {
   logLine(`reconnected after ${Math.round((Date.now() - disconnectedAt) / 1000)} s`);
   disconnectedAt = 0;
   const live = new Set((m.panes || []).filter(r => r.running).map(r => r.id));
-  for (const p of panes) {
+  for (const p of allPanes()) {
     p.paused = false; // the backend dropped every pause when this window attached
     meta(p); // first: it creates the row a split made while offline, which save needs
     if (p.term) save(p);
@@ -175,7 +175,7 @@ function restore(m) {
   $('#startDir').value = cfg.start_dir || '';
   const http = parseList(cfg.http, {});
   for (const k of ['method', 'url', 'headers', 'body']) if (typeof http[k] === 'string') $('#httpForm').elements.namedItem(k).value = http[k];
-  const rows = m.panes || [];
+  const rows = (m.panes || []).filter(r => r.id !== SENTRY_ID);
   if (!rows.length) {
     for (let i = 0; i < 4; i++) panes.push(createPane({}));
     tree = PRESETS['2×2'].build(panes.map(p => p.id));
@@ -187,6 +187,7 @@ function restore(m) {
   }
   relayout(); // creates the pane rows before any spawn asks for their cwd
   panes.forEach(start);
+  startSentry((m.panes || []).find(r => r.id === SENTRY_ID), cfg.sentry, m.sentry_dir);
   setActive(panes[0]);
   panes[0].term.focus();
 }
@@ -505,6 +506,7 @@ function sendResize(p) {
 }
 
 function setActive(p) {
+  if (p && p !== sentry) lastGrid = p;
   if (!p || active === p) return;
   active?.el.classList.remove('active');
   active = p;
@@ -515,6 +517,8 @@ function setActive(p) {
 }
 
 function focusPane(p) {
+  if (p === sentry && !sentryOpen()) return showSentry(true); // e.g. its row on the island
+  if (p && p !== sentry && sentryOpen()) showSentry(false, false); // the grid is behind the layer
   setActive(p);
   p?.term?.focus();
 }
@@ -616,6 +620,7 @@ function saveLayout() {
 }
 
 function splitPane(p, split, settings = {}, focus = true) {
+  if (p === sentry) p = gridPane(); // new panes always go to the grid
   if (!p) return;
   unmaximize();
   split ||= 'row'; // no direction given: the new pane goes right beside p
@@ -650,7 +655,7 @@ function findPane(ref) {
     return active;
   }
   const want = String(ref).toLowerCase();
-  const hits = panes.filter(p => p.id === ref || p.title.toLowerCase() === want);
+  const hits = allPanes().filter(p => p.id === ref || p.title.toLowerCase() === want);
   if (hits.length === 1) return hits[0];
   throw new Error(hits.length ? `several panes are named "${ref}"; use its id` : `no pane "${ref}"; call list_panes`);
 }
@@ -669,11 +674,12 @@ function paneText(p, from, to) {
 }
 
 const MCP_TOOLS = {
-  list_panes: () => JSON.stringify(panes.map(p => ({
+  list_panes: () => JSON.stringify(allPanes().map(p => ({
     id: p.id, name: p.title, cwd: p.cwd, shell: p.shell || shells[0], focused: p === active,
     terminal_title: p.appTitle || '', // e.g. what Claude Code, OpenCode or Grok call themselves
     shell_running: p.running, command_running: !!p.busySince, claude_code: !!p.inClaude,
     status: p.badge.textContent || 'idle',
+    ...(p === sentry && { hidden: true, outside_grid: true }), // the Sentry pane: never split or closed
   })), null, 1),
 
   read_pane: ({ pane, lines = 80 }) => {
@@ -720,8 +726,9 @@ const MCP_TOOLS = {
   },
 
   close_pane: ({ pane }) => {
-    closePane(findPane(pane));
-    return 'closed';
+    const p = findPane(pane);
+    closePane(p);
+    return p === sentry ? 'the Sentry pane is never closed; it was hidden and its shell keeps running' : 'closed';
   },
 
   ask_agent: async ({ pane, message, timeout_seconds = 300 }, from, remote) => {
@@ -770,6 +777,7 @@ function screenText(p, lines = 80) {
 
 // closePane keeps what reopenPane needs; the backend keeps the shell history until restart.
 function closePane(p) {
+  if (p === sentry) return showSentry(false); // its shell lives on
   if (!p) return;
   cancelCountdown(p);
   closed.push({
@@ -820,7 +828,7 @@ function applyPreset(name) {
 
 // moveFocus picks the nearest pane whose box lies wholly in direction (dx, dy).
 function moveFocus(dx, dy) {
-  if (!active || active.el.classList.contains('max')) return;
+  if (!active || active === sentry || active.el.classList.contains('max')) return;
   const r = active.el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
   let best = null, bestD = Infinity;
   for (const p of panes) {
@@ -844,7 +852,7 @@ function nudge(split, delta) {
 }
 
 function toggleMax(p) {
-  if (!p) return;
+  if (!p || p === sentry) return;
   const on = !p.el.classList.contains('max');
   unmaximize();
   p.el.classList.toggle('max', on);

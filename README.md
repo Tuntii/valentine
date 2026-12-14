@@ -69,8 +69,21 @@ To build it yourself, see [CONTRIBUTING.md](CONTRIBUTING.md#building).
 | Open a link | `Ctrl+Click` (`Cmd+Click` on macOS) |
 | Everything else | right-click a pane: rename, startup command, shell, layouts, start at login, `git pull` / `git merge` in a repo, open the local server its command started |
 | Ports, HTTP requests | sidebar (`Ctrl+Shift+B`): who listens on which port (open / kill), a small request runner |
+| Sentry notes and agent | `` Ctrl+` `` (the key left of 1), or Sidebar → Sentry |
 
 Double-click a pane's label to rename it.
+
+## Sentry
+
+`` Ctrl+` `` opens a layer over the grid with a notes vault and one more pane, the Sentry pane,
+meant for an orchestrating agent. The vault is a folder of markdown files (Settings → Sentry folder,
+by default `~/Documents/GitHub/sentry`): a tree of its notes, reading and editing them, `[[wikilinks]]`
+(a link to a missing note creates it), the notes that link to the open one, and full-text search.
+A note changed on disk by an agent or git is reloaded; saving over such a change asks to be
+repeated. The Sentry pane starts in that folder and runs the Sentry command (`claude` by
+default). It is not part of the grid: closing the layer only hides it, its shell keeps running,
+and it comes back after a restart like every pane. Agents see it in `list_panes` as `sentry`
+(`hidden: true`); `open_pane` never splits it.
 
 ## Agents
 

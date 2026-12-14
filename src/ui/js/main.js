@@ -10,6 +10,7 @@ function searchItems() {
     { text: 'Split right', hint: 'Alt+Shift+=', run: () => splitPane(active, 'row') },
     { text: 'Split down', hint: 'Alt+Shift+-', run: () => splitPane(active, 'col') },
     ...closed.slice(-1).map(r => ({ text: `Reopen ${r.title}`, hint: 'Ctrl+Shift+T', run: reopenPane })),
+    { text: 'Sentry notes and agent', hint: 'Ctrl+`', run: () => showSentry(true) },
     { text: 'Notes', hint: 'Sidebar', run: () => toggleSide(true, 'notes') },
     { text: 'Todo', hint: 'Sidebar', run: () => toggleSide(true, 'todo') },
     { text: 'Shortcuts', hint: 'Sidebar', run: () => toggleSide(true, 'shortcuts') },
@@ -68,7 +69,7 @@ function keys(e) {
   if (e.key === 'Escape' && menu) return closeMenu(), true;
   if (editing && editing.box.contains(e.target)) return false; // the editor owns its keys
   if (e.key === 'Escape' && $('#side').contains(e.target)) return toggleSide(false), true;
-  if (e.key === 'Escape' && panes.some(p => p.countdown)) return panes.forEach(cancelCountdown), true;
+  if (e.key === 'Escape' && allPanes().some(p => p.countdown)) return allPanes().forEach(cancelCountdown), true;
   const k = e.key, code = e.code;
   if (e.ctrlKey && e.shiftKey && !e.altKey) {
     if (k === 'Enter') return toggleMax(active), true;
@@ -78,6 +79,8 @@ function keys(e) {
     if (code === 'KeyB') return toggleSide(), true;
     return false;
   }
+  // Ctrl+`: the Sentry layer. By code: the key left of 1 on every layout.
+  if (e.ctrlKey && !e.shiftKey && !e.altKey && code === 'Backquote') return showSentry(), true;
   // Ctrl+1..9: the Nth pane in layout order. By code, so every keyboard layout works.
   if (e.ctrlKey && !e.shiftKey && !e.altKey && /^Digit[1-9]$/.test(code)) {
     const p = panes[code.slice(5) - 1];
@@ -135,10 +138,10 @@ if (nativeWindow) { // our own window: its caption is gone, so the bar does the 
 }
 setInterval(() => {
   const now = Date.now();
-  panes.forEach(p => p.dirty && (now - p.lastOutputAt > SAVE_IDLE_MS || now - p.savedAt > SAVE_MAX_MS) && save(p));
+  allPanes().forEach(p => p.dirty && (now - p.lastOutputAt > SAVE_IDLE_MS || now - p.savedAt > SAVE_MAX_MS) && save(p));
 }, SAVE_EVERY_MS);
 addEventListener('beforeunload', () => {
-  panes.forEach(p => p.term && save(p));
+  allPanes().forEach(p => p.term && save(p));
   if (notesTimer) saveNotes();
 });
 connect();

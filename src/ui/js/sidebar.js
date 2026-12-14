@@ -192,7 +192,7 @@ function applyTheme(name, persist = true) {
   css.setProperty('--bg', termTheme.background);
   css.setProperty('--fg', termTheme.foreground);
   css.setProperty('--accent', accent);
-  panes.forEach(p => { if (p.term) p.term.options.theme = termTheme; });
+  allPanes().forEach(p => { if (p.term) p.term.options.theme = termTheme; });
   if (persist) send({ type: 'config', name: 'theme', value: name });
 }
 

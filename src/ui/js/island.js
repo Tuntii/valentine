@@ -22,7 +22,7 @@ function islandAccent() {
 const islandStatus = p => p.badge.classList[1] || 'claude';
 
 function islandRows() {
-  const agents = panes.filter(p => p.inClaude)
+  const agents = allPanes().filter(p => p.inClaude)
     .sort((a, b) => ISLAND_ORDER.indexOf(islandStatus(a)) - ISLAND_ORDER.indexOf(islandStatus(b)));
   return [
     ...agents.map(p => {
@@ -43,8 +43,8 @@ function islandSync() {
   if (islandTimer) return;
   islandTimer = setTimeout(() => {
     islandTimer = 0;
-    const sum = islandSummary(panes.filter(p => p.inClaude).map(islandStatus), inbox.length, island.away);
-    const urgent = panes.some(p => p.inClaude && ['claude-ask', 'claude-wait'].includes(islandStatus(p)));
+    const sum = islandSummary(allPanes().filter(p => p.inClaude).map(islandStatus), inbox.length, island.away);
+    const urgent = allPanes().some(p => p.inClaude && ['claude-ask', 'claude-wait'].includes(islandStatus(p)));
     send({ type: 'island', data: islandWire({ cfg: { ...island, accent: islandAccent() }, sum, urgent, alert: { seq: islandSeq, ...islandAlert }, rows: islandRows() }) });
   }, 50);
 }
@@ -232,7 +232,7 @@ Object.assign(MCP_TOOLS, {
   },
   inbox: () => JSON.stringify({
     away: island.away,
-    waiting: panes.filter(p => p.inClaude && islandStatus(p) !== 'claude-busy').map(p => ({
+    waiting: allPanes().filter(p => p.inClaude && islandStatus(p) !== 'claude-busy').map(p => ({
       pane: p.id, name: tabName(p), status: p.badge.textContent.replace('✳ ', ''),
       question: p.badge.title || undefined, screen: screenText(p, 30),
     })),

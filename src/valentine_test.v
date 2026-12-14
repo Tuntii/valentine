@@ -262,11 +262,81 @@ fn test_ui_assets_are_one_script() {
 	js, ctype := asset('/app.js') or { panic('no /app.js') }
 	assert ctype.starts_with('text/javascript')
 	assert js.starts_with("'use strict'") // strict mode must cover every file
-	for name in ['function sanitize(', 'function connect(', 'function loadPorts(', 'function keys('] {
+	for name in ['function sanitize(', 'function connect(', 'function loadPorts(', 'function keys(', 'function showSentry('] {
 		assert js.contains(name), name
 	}
 	css, _ := asset('/app.css') or { panic('no /app.css') }
 	assert css.contains('#root')
 	page, _ := asset('/') or { panic('no page') }
 	assert page.contains('src="app.js"') && !page.contains('<style>')
+}
+
+fn test_vault_paths_stay_inside_the_vault() ! {
+	root := os.join_path(os.temp_dir(), 'valentine_vault_test')
+	outside := os.join_path(os.temp_dir(), 'valentine_vault_outside')
+	for d in [root, outside] {
+		os.rmdir_all(d) or {}
+	}
+	os.mkdir_all(os.join_path(root, 'projects'))!
+	os.mkdir_all(outside)!
+	defer {
+		os.rmdir_all(root) or {}
+		os.rmdir_all(outside) or {}
+	}
+	for bad in ['../x.md', '..\\x.md', 'projects/../../x.md', './x.md', '/etc/x.md', '\\\\host\\share\\x.md',
+		'C:\\x.md', 'C:x.md', 'x.md:alt.md', 'a//b.md', 'x\n.md', 'notes.txt', 'projects', '', '..', '.md/..'] {
+		if p := vault_path(root, bad) {
+			assert false, '${bad} was let through as ${p}'
+		}
+	}
+	real := os.real_path(root)
+	assert vault_path(root, 'decisions.md')! == os.join_path(real, 'decisions.md')
+	assert vault_path(root, 'projects\\valentine.md')! == os.join_path(real, 'projects', 'valentine.md')
+	assert vault_path(root, 'new/deeper/Note.MD')! == os.join_path(real, 'new', 'deeper', 'Note.MD')
+
+	// A link or junction inside the vault that leads out of it is neither listed nor followed.
+	link := os.join_path(root, 'escape')
+	$if windows {
+		os.execute('cmd /c mklink /J "${link}" "${outside}"') // a junction needs no admin rights
+	} $else {
+		os.symlink(outside, link)!
+	}
+	os.write_file(os.join_path(outside, 'secret.md'), 'outside')!
+	assert os.exists(os.join_path(link, 'secret.md')), 'the test could not make a link'
+	if _ := vault_path(root, 'escape/secret.md') {
+		assert false, 'a link out of the vault was followed'
+	}
+	vault_write(root, 'escape/new.md', 'x', '', true) or { assert err.msg().contains('outside the vault') }
+	assert !os.exists(os.join_path(outside, 'new.md'))
+	assert vault_list(root).all(!it.path.starts_with('escape'))
+}
+
+fn test_vault_read_write_and_conflicts() ! {
+	root := os.join_path(os.temp_dir(), 'valentine_vault_rw_test')
+	os.rmdir_all(root) or {}
+	os.mkdir_all(os.join_path(root, '.git'))!
+	defer {
+		os.rmdir_all(root) or {}
+	}
+	os.write_file(os.join_path(root, '.git', 'HEAD.md'), 'hidden')!
+	os.write_file(os.join_path(root, 'readme.txt'), 'not a note')!
+
+	vault_write(root, 'projects/valentine.md', '# Valentine\r\n', '', false)! // creates the folder
+	assert vault_read(root, 'projects/valentine.md')! == '# Valentine\r\n'
+	vault_write(root, 'decisions.md', 'one', '', false)!
+	assert vault_list(root).map(it.path) == ['decisions.md', 'projects/valentine.md'] // no .git, no .txt, no .tmp
+
+	// Someone else changed it since the window loaded 'one': refused, unless forced.
+	os.write_file(os.join_path(root, 'decisions.md'), 'one\nfrom claude')!
+	vault_write(root, 'decisions.md', 'mine', 'one', false) or { assert err.msg() == vault_conflict }
+	assert vault_read(root, 'decisions.md')! == 'one\nfrom claude'
+	vault_write(root, 'decisions.md', 'mine', 'one', true)!
+	assert vault_read(root, 'decisions.md')! == 'mine'
+	// A new note that appeared meanwhile is not overwritten either.
+	os.write_file(os.join_path(root, 'late.md'), 'made by git')!
+	vault_write(root, 'late.md', 'mine', '', false) or { assert err.msg() == vault_conflict }
+	assert vault_read(root, 'late.md')! == 'made by git'
+	if _ := vault_read(root, 'readme.txt') {
+		assert false, 'a .txt file was read'
+	}
 }

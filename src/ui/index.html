@@ -33,6 +33,7 @@
     <button data-tab="todo">Todo</button>
     <button data-tab="shortcuts">Shortcuts</button>
     <button data-tab="vault">Passwords</button>
+    <button id="sentryBtn" title="Sentry notes and agent (Ctrl+`)">Sentry</button>
     <hr>
     <button data-tab="ports">Ports</button>
     <button data-tab="http">HTTP</button>
@@ -159,9 +160,31 @@
     <div class="row"><h4 style="flex: 1">Colors</h4>
       <button id="colorReset" class="icon" style="width: auto; padding: 0 8px" title="Back to the theme's colors">Reset</button></div>
     <div id="colorList"></div>
+    <h4>Sentry folder: its notes, and where the Sentry pane starts (empty: the folder shown)</h4>
+    <input id="sentryDir" spellcheck="false" aria-label="Sentry folder">
+    <h4>Sentry command, run when its shell starts (empty: none)</h4>
+    <input id="sentryCmd" spellcheck="false" aria-label="Sentry command">
   </section>
 </aside>
 <div id="root"></div>
+<!-- Sentry (Ctrl+`): a layer over the grid, so opening it never resizes a terminal -->
+<div id="sentry" aria-label="Sentry" inert>
+  <div class="snav">
+    <input id="noteFind" type="search" placeholder="Search notes" spellcheck="false" autocomplete="off" aria-label="Search notes">
+    <div id="noteTree"></div>
+  </div>
+  <div class="snote">
+    <div class="shead">
+      <span id="notePath"></span>
+      <button id="noteMode">Edit</button>
+      <button id="noteSave" title="Ctrl+S" disabled>Save</button>
+    </div>
+    <div id="noteView" class="md"></div>
+    <textarea id="noteEdit" spellcheck="false" aria-label="Note" hidden></textarea>
+    <div id="noteBack"></div>
+  </div>
+  <div id="sentryTerm"></div>
+</div>
 <div id="toast" class="toast" hidden></div>
 
 <script src="vendor/xterm.js"></script>

@@ -5,8 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const code = fs.readFileSync(path.join(__dirname, 'tree.js'), 'utf8');
-const { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc } =
-  new Function(`${code}\nreturn { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc };`)();
+const { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, mdToHtml } =
+  new Function(`${code}\nreturn { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, mdToHtml };`)();
 
 const tests = {
   'sanitize keeps a valid tree': () => {
@@ -78,6 +78,39 @@ const tests = {
     assert.equal(githubLink({ repository: repo, subject: { url: api + '/releases/9' } }), 'https://github.com/o/r/releases');
     assert.equal(githubLink({ repository: repo, reason: 'ci_activity', subject: { url: null } }), 'https://github.com/o/r/actions');
     assert.ok(GITHUB_IMPORTANT.has('review_requested') && !GITHUB_IMPORTANT.has('subscribed'));
+  },
+  'noteLinks reads wikilink targets without heading or alias': () => {
+    assert.deepEqual(noteLinks('see [[decisions]], [[projects/valentine#Kararlar|Valentine]] and [[ ]]\n[[a]]'), ['decisions', 'projects/valentine', 'a']);
+  },
+  'resolveNote prefers the exact path, then the shortest path with that name': () => {
+    const paths = ['decisions.md', 'projects/valentine.md', 'old/projects/valentine.md', 'ikinci-beyin/Fikirler.md'];
+    assert.equal(resolveNote('decisions', paths), 'decisions.md');
+    assert.equal(resolveNote('valentine', paths), 'projects/valentine.md');
+    assert.equal(resolveNote('old/projects/valentine', paths), 'old/projects/valentine.md');
+    assert.equal(resolveNote('fikirler', paths), 'ikinci-beyin/Fikirler.md');
+    assert.equal(resolveNote('missing', paths), null);
+    assert.equal(newNotePath('ikinci-beyin/Yeni'), 'ikinci-beyin/Yeni.md');
+    assert.equal(newNotePath('/x.md'), 'x.md');
+  },
+  'backlinks lists the notes that link to a note': () => {
+    const notes = new Map([['decisions.md', 'see [[autonomy]]'], ['autonomy.md', 'self [[autonomy]]'],
+      ['projects/v.md', '[[Autonomy|rules]] and [[decisions]]'], ['x.md', 'autonomy without a link']]);
+    assert.deepEqual(backlinks('autonomy.md', notes), ['decisions.md', 'projects/v.md']);
+    assert.deepEqual(backlinks('x.md', notes), []);
+  },
+  'searchNotes finds paths and lines in any case': () => {
+    const notes = new Map([['b.md', 'one\nTwo sentry\nthree'], ['sentry.md', 'x']]);
+    assert.deepEqual(searchNotes('SENTRY', notes), [{ path: 'b.md', line: 2, text: 'Two sentry' }, { path: 'sentry.md', line: 0, text: '' }]);
+    assert.deepEqual(searchNotes('  ', notes), []);
+    assert.equal(searchNotes('o', new Map([['a.md', 'o\n'.repeat(500)]])).length, 200);
+  },
+  'mdToHtml renders markdown and never lets a note inject markup': () => {
+    const html = mdToHtml('# T\n<img src=x onerror=alert(1)>\n**b** `[[no]]` [[Note|alias]] [l](https://x.y/"q)\n- [x] done\n```\n<b>\n```');
+    assert.ok(!/<img|<b>|"q/.test(html), html);
+    assert.ok(html.includes('<h1>T</h1>') && html.includes('<strong>b</strong>') && html.includes('<code>[[no]]</code>'));
+    assert.ok(html.includes('<a data-note="Note">alias</a>') && html.includes('<a data-url="https://x.y/&quot;q">l</a>'));
+    assert.ok(html.includes('<li>☑ done</li>') && html.includes('<pre><code>&lt;b&gt;</code></pre>'));
+    assert.ok(!mdToHtml('[x](javascript:alert(1))').includes('data-url'));
   },
 };
 

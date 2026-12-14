@@ -126,3 +126,106 @@ function githubLink(n) {
   if (m[1] === 'releases') return repo + '/releases';
   return `${repo}/${{ pulls: 'pull', issues: 'issues', commits: 'commit' }[m[1]]}/${m[2]}`;
 }
+
+// ---- Sentry notes vault (sentry.js) ----------------------------------------------
+// Notes are paths relative to the vault root with '/' separators; `notes` maps a path to
+// its text.
+
+// noteLinks lists the targets of a note's [[wikilinks]], without #heading or |alias.
+function noteLinks(text) {
+  return [...String(text).matchAll(/\[\[([^\]\n]+?)\]\]/g)]
+    .map(m => m[1].split('|')[0].split('#')[0].trim()).filter(Boolean);
+}
+
+// resolveNote finds the note a link means: its exact path, else the shortest path with
+// that file name, as Obsidian does (any case); null when there is none.
+function resolveNote(target, paths) {
+  const want = (/\.md$/i.test(target) ? target : target + '.md').replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+  const exact = paths.find(p => p.toLowerCase() === want);
+  if (exact) return exact;
+  const name = want.split('/').pop();
+  return paths.filter(p => p.toLowerCase().split('/').pop() === name).sort((a, b) => a.length - b.length)[0] || null;
+}
+
+// newNotePath is where a link to a missing note creates it.
+const newNotePath = target => target.replace(/\\/g, '/').replace(/^\/+/, '') + (/\.md$/i.test(target) ? '' : '.md');
+
+// backlinks lists the notes that link to path.
+function backlinks(path, notes) {
+  const paths = [...notes.keys()];
+  return paths.filter(p => p !== path && noteLinks(notes.get(p)).some(t => resolveNote(t, paths) === path)).sort();
+}
+
+// searchNotes finds q (any case) in note paths and lines, at most max hits; line 0 is a
+// match in the path.
+function searchNotes(q, notes, max = 200) {
+  const want = q.trim().toLowerCase(), hits = [];
+  if (!want) return hits;
+  for (const path of [...notes.keys()].sort()) {
+    if (path.toLowerCase().includes(want)) hits.push({ path, line: 0, text: '' });
+    String(notes.get(path)).split('\n').forEach((l, i) => {
+      if (l.toLowerCase().includes(want)) hits.push({ path, line: i + 1, text: l.trim().slice(0, 200) });
+    });
+    if (hits.length >= max) break;
+  }
+  return hits.slice(0, max);
+}
+
+const escHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// mdInline renders a line's inline markdown. The text is escaped before any rule runs, so
+// a note can never inject markup; code spans are cut out first and left as they are.
+function mdInline(s) {
+  return escHtml(s).split(/(`[^`]+`)/).map((part, i) => (i % 2 ? `<code>${part.slice(1, -1)}</code>` : part
+    .replace(/\[\[([^\]]+?)\]\]/g, (_, t) => {
+      const [target, alias] = t.split('|');
+      return `<a data-note="${target.split('#')[0].trim()}">${(alias || target).trim()}</a>`;
+    })
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a data-url="$2">$1</a>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^\w*])\*(?!\s)([^*]+?)\*(?!\w)/g, '$1<em>$2</em>')
+    .replace(/~~(.+?)~~/g, '<del>$1</del>'))).join('');
+}
+
+// mdToHtml renders the markdown a vault holds: headings, lists and tasks, quotes, rules,
+// fenced code and paragraphs, where a line break stays a line break (as in Obsidian).
+// Tables and HTML are shown as text.
+function mdToHtml(md) {
+  const out = [], lines = String(md).replace(/\r\n?/g, '\n').split('\n');
+  let list = '', para = [];
+  const flush = () => { if (para.length) out.push(`<p>${para.map(mdInline).join('<br>')}</p>`); para = []; };
+  const endList = () => { if (list) out.push(`</${list}>`); list = ''; };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    let m = /^\s*(```|~~~)/.exec(line);
+    if (m) {
+      flush(); endList();
+      const code = [];
+      while (++i < lines.length && !lines[i].trim().startsWith(m[1])) code.push(lines[i]);
+      out.push(`<pre><code>${escHtml(code.join('\n'))}</code></pre>`);
+    } else if (!line.trim()) {
+      flush(); endList();
+    } else if ((m = /^(#{1,6})\s+(.*)$/.exec(line))) {
+      flush(); endList();
+      out.push(`<h${m[1].length}>${mdInline(m[2])}</h${m[1].length}>`);
+    } else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
+      flush(); endList();
+      out.push('<hr>');
+    } else if ((m = /^\s*>\s?(.*)$/.exec(line))) {
+      flush(); endList();
+      out.push(`<blockquote>${mdInline(m[1])}</blockquote>`);
+    } else if ((m = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(line))) {
+      flush();
+      const tag = /\d/.test(m[2]) ? 'ol' : 'ul';
+      if (list !== tag) { endList(); out.push(`<${tag}>`); list = tag; }
+      const task = /^\[([ xX])\]\s+(.*)$/.exec(m[3]);
+      const body = task ? (task[1] === ' ' ? '☐ ' : '☑ ') + mdInline(task[2]) : mdInline(m[3]);
+      out.push(`<li${m[1].replace(/\t/g, '  ').length >= 2 ? ' class="sub"' : ''}>${body}</li>`);
+    } else {
+      endList();
+      para.push(line);
+    }
+  }
+  flush(); endList();
+  return out.join('\n');
+}

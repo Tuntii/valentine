@@ -150,6 +150,7 @@ function restore(m) {
   winBuild = m.win_build;
   autostart = m.autostart;
   shells = m.shells || shells;
+  startUpdates(m.version);
   const cfg = m.config || {};
   try { shortcuts = JSON.parse(cfg.shortcuts || '[]'); } catch { /* start over */ }
   if (!Array.isArray(shortcuts)) shortcuts = [];
@@ -258,6 +259,12 @@ function start(p) {
   term.parser.registerOscHandler(9, data => {
     if (!data.startsWith('9;')) return false;
     setCwd(p, data.slice(2).replace(/^"|"$/g, ''));
+    return true;
+  });
+  // OSC 52: a program copies to the clipboard. Writes only; a program may not read it.
+  term.parser.registerOscHandler(52, data => {
+    const text = osc52Text(data);
+    if (text !== null) navigator.clipboard.writeText(text).then(() => flash('Copied'), e => flash(`Copy failed: ${e.message}`));
     return true;
   });
   // OSC 133;D[;code]: the shell is back at its prompt (sent by every shell's prompt hook).

@@ -5,8 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const code = fs.readFileSync(path.join(__dirname, 'tree.js'), 'utf8');
-const { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, mdToHtml, noteGraph, layoutGraph } =
-  new Function(`${code}\nreturn { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, mdToHtml, noteGraph, layoutGraph };`)();
+const { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, mdToHtml, noteGraph, layoutGraph, osc52Text } =
+  new Function(`${code}\nreturn { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, mdToHtml, noteGraph, layoutGraph, osc52Text };`)();
 
 const tests = {
   'sanitize keeps a valid tree': () => {
@@ -128,6 +128,14 @@ const tests = {
     const kept = layoutGraph(G, new Map(G.nodes.map((n, i) => [n, p1[i]])), 0);
     assert.deepEqual(kept, p1);
     assert.deepEqual(layoutGraph({ nodes: [], edges: [] }), []);
+  },
+  'osc52Text decodes clipboard writes and ignores reads': () => {
+    assert.equal(osc52Text('c;' + Buffer.from('merhaba dünya').toString('base64')), 'merhaba dünya');
+    assert.equal(osc52Text(';' + Buffer.from('x').toString('base64')), 'x');
+    assert.equal(osc52Text('c;?'), null);
+    assert.equal(osc52Text('c;'), null);
+    assert.equal(osc52Text('c;%%%'), null);
+    assert.equal(osc52Text('nodata'), null);
   },
 };
 

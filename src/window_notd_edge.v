@@ -10,6 +10,7 @@ fn C.valentine_window_init(hwnd voidptr)
 fn C.valentine_window_op(hwnd voidptr, op int)
 fn C.valentine_window_zoomed(hwnd voidptr) int
 fn C.valentine_set_controller(ctrl voidptr)
+fn C.valentine_quit()
 fn C.webview_get_native_handle(w C.webview_t, kind int) voidptr
 
 // open_window shows the UI in Valentine's own WebView2 window and returns when it closes.
@@ -37,6 +38,11 @@ fn open_window(url string, data_dir string) {
 	w.navigate(url)
 	w.run()
 	w.destroy()
+}
+
+// quit_app closes the window for real, which ends main() as a clean exit.
+fn quit_app() {
+	C.valentine_quit()
 }
 
 // window_op runs a title-bar action (see valentine_window_op) and answers whether the

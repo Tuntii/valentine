@@ -17,6 +17,7 @@
     <kbd>Ctrl+Shift+K</kbd>
     <div id="results" role="listbox" hidden></div>
   </div>
+  <button id="updateBtn" class="tab" hidden></button>
   <button id="worfBtn" class="tab" title="worf status" hidden><i class="dot"></i>worf</button>
   <div id="winctl" hidden>
     <button data-op="1" title="Minimize" aria-label="Minimize">&#xE921;</button>
@@ -153,6 +154,8 @@
     <h4>Hidden while Valentine or a fullscreen app is in front. Hover it for agents, music, the clipboard history (memory only), a file shelf (drop files on it) and a timer; agents can post to it with the notify tool.</h4>
   </section>
   <section data-tab="look" hidden>
+    <div class="row"><h4 id="updateInfo" style="flex: 1">Valentine</h4>
+      <button id="updateCheck" class="icon" style="width: auto; padding: 0 8px" title="Look for a newer release">Check for updates</button></div>
     <h4>New terminals start in (empty: your home folder)</h4>
     <input id="startDir" placeholder="Folder path" spellcheck="false" aria-label="Start folder">
     <h4>Theme</h4>

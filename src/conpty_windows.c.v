@@ -19,6 +19,7 @@ fn C.valentine_pty_exit_code(process voidptr) int
 fn C.valentine_close_handle(h voidptr)
 fn C.valentine_run_and_wait(cmdline &u16) int
 fn C.valentine_single_instance() int
+fn C.valentine_spawn(cmdline &u16) int
 fn C.valentine_show_existing()
 fn C.valentine_windows_build() int
 fn C.valentine_conpty_bundled() int
@@ -266,6 +267,19 @@ fn conpty_build() int {
 
 fn single_instance() bool {
 	return C.valentine_single_instance() == 1
+}
+
+// relaunch starts this exe again; it waits for this instance to exit (see main).
+fn relaunch() {
+	rc := spawn_cmd('"${os.executable()}" --relaunch')
+	if rc != 0 {
+		note('relaunch failed: error ${rc}')
+	}
+}
+
+// spawn_cmd starts cmdline without waiting and without handing it this process's handles.
+fn spawn_cmd(cmdline string) int {
+	return C.valentine_spawn(cmdline.to_wide())
 }
 
 fn show_existing() {

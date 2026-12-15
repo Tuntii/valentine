@@ -54,6 +54,12 @@ from it.
 | **macOS** | `valentine-macos-arm64.tar.gz` (Apple silicon). The binary is not notarized yet: run `xattr -d com.apple.quarantine valentine` once. |
 | **Linux** | `valentine-linux-x64.tar.gz`. Needs GTK 3 and WebKitGTK 4.1: `sudo apt install libgtk-3-0 libwebkit2gtk-4.1-0` (Debian/Ubuntu), `sudo dnf install webkit2gtk4.1` (Fedora). |
 
+**Updates (Windows).** Valentine looks for a new release at start and every six hours; when
+there is one, an *Update to …* button appears in the title bar (Settings has *Check for
+updates*). Two clicks download it, put it next to the exe and restart Valentine; panes come
+back as after any restart. An install in Program Files runs the release's installer instead,
+which asks for admin rights. Builds of your own (`dev`) only check when you ask.
+
 To build it yourself, see [CONTRIBUTING.md](CONTRIBUTING.md#building).
 
 ## Using it

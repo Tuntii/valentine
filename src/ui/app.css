@@ -118,7 +118,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 
 /* ---- sidebar: floats over the panes, so opening it never resizes a terminal ---- */
 #side { position: fixed; top: var(--bar); bottom: 0; left: 0; z-index: 11; display: flex;
-  width: 420px; background: var(--bg); border-right: 1px solid var(--line); border-top: 1px solid var(--line);
+  width: var(--side-w, 420px); max-width: calc(100vw - 40px); background: var(--bg); border-right: 1px solid var(--line); border-top: 1px solid var(--line);
   box-shadow: 8px 0 24px rgba(0, 0, 0, .35); transform: translateX(-105%); transition: transform .15s ease-out; }
 #side.open { transform: none; }
 /* A vertical rail beside the content: every tool stays one click away and the content keeps the full height. */
@@ -180,7 +180,17 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .swatch i { width: 10px; height: 10px; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .15); }
 .item[draggable="true"] { cursor: grab; }
 /* Todo board cards: the left edge carries the status, title and note wrap instead of clipping. */
-#todoList { display: flex; flex-direction: column; gap: 6px; }
+#todoList, .col { display: flex; flex-direction: column; gap: 6px; }
+.col.none { display: none; }
+/* Wide sidebar: the board becomes columns, cards drag between them. */
+#side section[data-tab="todo"] { container-type: inline-size; }
+@container (min-width: 640px) {
+  #todoList { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 10px; }
+  .col, .col.none { display: flex; min-height: 120px; padding: 0 6px 8px; border-radius: 8px; background: color-mix(in srgb, var(--fg) 3%, var(--bg)); }
+  .col.over { outline: 1px dashed var(--accent); }
+}
+#sideGrip { position: absolute; top: 0; bottom: 0; right: -3px; width: 6px; cursor: ew-resize; z-index: 1; }
+#sideGrip:hover, #sideGrip.on { background: var(--accent); opacity: .5; }
 .card { align-items: flex-start; background: var(--soft); border: 1px solid var(--line); border-left: 3px solid var(--dim); }
 .card:hover { border-color: var(--menu-line); }
 .card.in_progress { border-left-color: var(--accent); }

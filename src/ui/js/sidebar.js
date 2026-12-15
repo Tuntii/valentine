@@ -20,6 +20,23 @@ function showSideTab(tab) {
   if (tab === 'todo') renderTodos();
 }
 
+// The sidebar's width: drag its right edge; double-click switches between narrow and a wide board.
+const SIDE_W = 420;
+function setSideWidth(w) {
+  w = Math.round(Math.max(300, Math.min(w, innerWidth - 40)));
+  $('#side').style.setProperty('--side-w', w + 'px');
+  localStorage.sideW = w;
+}
+if (localStorage.sideW) setSideWidth(+localStorage.sideW);
+$('#sideGrip').onpointerdown = e => {
+  const grip = e.currentTarget, left = $('#side').getBoundingClientRect().left;
+  grip.setPointerCapture(e.pointerId);
+  grip.classList.add('on');
+  grip.onpointermove = m => setSideWidth(m.clientX - left);
+  grip.onpointerup = () => { grip.onpointermove = null; grip.classList.remove('on'); };
+};
+$('#sideGrip').ondblclick = () => setSideWidth($('#side').offsetWidth > SIDE_W + 40 ? SIDE_W : innerWidth - 40);
+
 let notesTimer = 0;
 function saveNotes() {
   clearTimeout(notesTimer);
@@ -76,9 +93,18 @@ function renderTodos() {
   if (!mine.length) {
     return box.replaceChildren(el('div', 'empty', { textContent: 'No tasks in this project. Agents in a pane can add and move them too (todo_* tools); their project is the pane\'s folder name.' }));
   }
-  box.replaceChildren(...Object.entries(TODO_STATUS).flatMap(([status, label]) => {
-    const list = mine.filter(t => t.status === status);
-    return list.length ? [el('h4', '', { textContent: `${label} · ${list.length}` }), ...list.map(todoRow)] : [];
+  box.replaceChildren(...Object.entries(TODO_STATUS).map(([status, label]) => {
+    const list = mine.filter(t => t.status === status), col = el('div', list.length ? 'col' : 'col none');
+    col.append(el('h4', '', { textContent: `${label} · ${list.length}` }), ...list.map(todoRow));
+    // Dropping a card on a column moves it there (columns sit side by side once the sidebar is wide).
+    col.ondragover = e => { if (e.dataTransfer.types.includes(TASK_DRAG)) e.preventDefault(), col.classList.add('over'); };
+    col.ondragleave = () => col.classList.remove('over');
+    col.ondrop = e => {
+      const t = todos.find(t => t.id === Number(e.dataTransfer.getData(TASK_DRAG)));
+      if (t && t.status !== status) t.status = status, saveTodos();
+      else col.classList.remove('over');
+    };
+    return col;
   }));
 }
 

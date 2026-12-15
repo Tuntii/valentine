@@ -104,6 +104,8 @@ Tools: `list_panes`, `read_pane`, `run_command`, `send_text`, `open_pane`, `clos
 project defaults to the folder name of its pane. The board stays out of the agent's way: it
 reads it only when you ask where you left off, closes the cards it finishes with a note, and
 files a card itself only for what must not be missed (a breaking change, a step left to you).
+Drag the sidebar's right edge to widen it (double-click for a wide board): the board then shows
+its three columns side by side, and a card dropped on a column moves there.
 `notify` shows a notification on the island (below), and `inbox` lists what is waiting for
 you: agents that need an answer or are at their turn, with their screen, and recent notifications.
 

@@ -275,3 +275,15 @@ function layoutGraph({ nodes, edges }, prev = new Map(), steps = Math.max(20, Ma
   }
   return pos;
 }
+
+// osc52Text decodes an OSC 52 clipboard write ("c;<base64>"): what Claude Code's fullscreen
+// view and tmux or vim over ssh copy with. null for a read request ("?") or bad data.
+function osc52Text(data) {
+  const b64 = data.slice(data.indexOf(';') + 1);
+  if (!data.includes(';') || !b64 || b64 === '?') return null;
+  try {
+    return new TextDecoder().decode(Uint8Array.from(atob(b64), c => c.charCodeAt(0)));
+  } catch {
+    return null;
+  }
+}

@@ -50,7 +50,9 @@ Name: "{autodesktop}\Valentine"; Filename: "{app}\valentine.exe"; Tasks: desktop
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "Valentine"; Flags: uninsdeletevalue dontcreatekey
 
 [Run]
-Filename: "{app}\valentine.exe"; Description: "{cm:LaunchProgram,Valentine}"; Flags: nowait postinstall skipifsilent
+; Not skipped when silent: the in-app updater runs this installer silently and expects
+; Valentine back. As the user who started it, not the elevated installer.
+Filename: "{app}\valentine.exe"; Description: "{cm:LaunchProgram,Valentine}"; Flags: nowait postinstall runasoriginaluser
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/f /im valentine.exe"; Flags: runhidden; RunOnceId: "StopValentine"

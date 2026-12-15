@@ -240,6 +240,12 @@ fn conpty_build() int {
 	return 0
 }
 
+fn relaunch() {} // self-update is Windows only
+
+fn spawn_cmd(cmdline string) int {
+	return 1
+}
+
 fn single_instance() bool {
 	path := os.join_path(os.temp_dir(), 'valentine-${os.getuid()}.lock')
 	return C.valentine_single_instance(&char(path.str)) == 1

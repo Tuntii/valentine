@@ -71,6 +71,7 @@ struct StateMsg {
 	shells    []string
 	panes     []PaneRow
 	sentry_dir string // the Sentry folder when Settings name none
+	version    string
 	config    map[string]string
 }
 
@@ -277,6 +278,12 @@ fn (mut app App) handle(mut c websocket.Client, m InMsg) ! {
 			}
 			app.send(json.encode(res).bytes(), .text_frame)
 		}
+		'update_check' {
+			spawn app.update_check(m.req_id)
+		}
+		'update_apply' {
+			spawn app.update_apply(m.req_id)
+		}
 		'ports' {
 			spawn app.list_ports(m.req_id)
 		}
@@ -347,6 +354,7 @@ fn (mut app App) attach(mut c websocket.Client) ! {
 		autostart: autostart_enabled()
 		shells:    available_shells()
 		sentry_dir: sentry_default()
+		version:    app_version
 		panes:     panes
 		config:    config
 	})

@@ -105,6 +105,13 @@ fn vault_path(root string, rel string) !string {
 	if !inside || os.is_link(path) {
 		return error('outside the vault: ${rel}')
 	}
+	// real_path cannot resolve a junction the process may not traverse: refuse any link on
+	// the way down from the root as well.
+	for d := dir; d.len > real_root.len; d = os.dir(d) {
+		if os.is_link(d) {
+			return error('outside the vault: ${rel}')
+		}
+	}
 	return path
 }
 

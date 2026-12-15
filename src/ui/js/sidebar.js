@@ -744,3 +744,52 @@ $('#httpForm').onsubmit = async e => {
     out.hidden = true;
   }
 };
+
+// ---- updates: the backend asks GitHub for the latest release and installs it (update.v) ----
+
+let appVersion = 'dev', update = null; // update: the newer release, once one is found
+
+function startUpdates(version) {
+  appVersion = version || 'dev';
+  showUpdate();
+  if (appVersion === 'dev') return; // a build of your own: check by hand in Settings
+  setTimeout(() => checkUpdate(true), 10000);
+  setInterval(() => checkUpdate(true), 6 * 3600 * 1000);
+}
+
+function showUpdate() {
+  $('#updateInfo').textContent = `Valentine ${appVersion}` + (update ? ` · ${update.latest} is out` : '');
+  $('#updateBtn').hidden = !update;
+  if (update) {
+    $('#updateBtn').textContent = `Update to ${update.latest}`;
+    $('#updateBtn').title = 'Downloads it and restarts Valentine; panes come back as after any restart';
+  }
+}
+
+async function checkUpdate(quiet) {
+  const r = await ask({ type: 'update_check' }, 20000);
+  if (!r || r.error) return quiet || flash(`Update check failed: ${r?.error || 'no answer'}`);
+  const info = JSON.parse(r.body);
+  update = info.newer ? info : null;
+  showUpdate();
+  if (!quiet && !update) flash(`Valentine ${appVersion} is up to date (latest: ${info.latest})`);
+}
+
+async function applyUpdate() {
+  const btn = $('#updateBtn');
+  if (!btn.dataset.sure) { // every shell restarts with it: a second click confirms
+    btn.dataset.sure = '1';
+    btn.textContent = `Restart into ${update.latest}?`;
+    return setTimeout(() => { if (!btn.disabled) delete btn.dataset.sure, showUpdate(); }, 5000);
+  }
+  btn.disabled = true;
+  btn.textContent = `Downloading ${update.latest}…`;
+  const r = await ask({ type: 'update_apply' }, 300000);
+  btn.disabled = false;
+  delete btn.dataset.sure;
+  if (!r || r.error) return flash(`Update failed: ${r?.error || 'no answer'}`), showUpdate();
+  btn.textContent = r.body.startsWith('installer') ? 'Installer running…' : 'Restarting…';
+}
+
+$('#updateBtn').onclick = applyUpdate;
+$('#updateCheck').onclick = () => checkUpdate(false);

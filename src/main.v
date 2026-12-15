@@ -24,11 +24,18 @@ fn main() {
 		}
 		else {}
 	}
-	if !single_instance() {
-		show_existing() // it may be hidden in the tray
-		return
+	// After a self-update the old instance is still exiting: wait for it (up to 20 s).
+	mut tries := if '--relaunch' in os.args { 200 } else { 0 }
+	for !single_instance() {
+		if tries == 0 {
+			show_existing() // it may be hidden in the tray
+			return
+		}
+		tries--
+		time.sleep(100 * time.millisecond)
 	}
 	data_dir := app_dir()
+	clean_update(data_dir)
 	migrate_from_cockpit(os.join_path(os.dir(data_dir), 'Cockpit'), data_dir)
 	os.mkdir_all(os.join_path(data_dir, 'history')) or { fatal('cannot create ${data_dir}: ${err}') }
 	start_log(data_dir)

@@ -274,12 +274,20 @@ fn test_ui_assets_are_one_script() {
 fn test_vault_paths_stay_inside_the_vault() ! {
 	root := os.join_path(os.temp_dir(), 'valentine_vault_test')
 	outside := os.join_path(os.temp_dir(), 'valentine_vault_outside')
+	link := os.join_path(root, 'escape')
+	unlink := fn [link] () {
+		$if windows {
+			os.execute('cmd /c rmdir "${link}"') // rmdir_all cannot remove a junction
+		}
+	}
+	unlink()
 	for d in [root, outside] {
 		os.rmdir_all(d) or {}
 	}
 	os.mkdir_all(os.join_path(root, 'projects'))!
 	os.mkdir_all(outside)!
 	defer {
+		unlink()
 		os.rmdir_all(root) or {}
 		os.rmdir_all(outside) or {}
 	}
@@ -295,14 +303,15 @@ fn test_vault_paths_stay_inside_the_vault() ! {
 	assert vault_path(root, 'new/deeper/Note.MD')! == os.join_path(real, 'new', 'deeper', 'Note.MD')
 
 	// A link or junction inside the vault that leads out of it is neither listed nor followed.
-	link := os.join_path(root, 'escape')
 	$if windows {
 		os.execute('cmd /c mklink /J "${link}" "${outside}"') // a junction needs no admin rights
 	} $else {
 		os.symlink(outside, link)!
 	}
 	os.write_file(os.join_path(outside, 'secret.md'), 'outside')!
-	assert os.exists(os.join_path(link, 'secret.md')), 'the test could not make a link'
+	// Some processes may not traverse junctions at all (Windows' mount point mitigation);
+	// the checks below hold either way.
+	assert os.exists(link), 'the test could not make a link'
 	if _ := vault_path(root, 'escape/secret.md') {
 		assert false, 'a link out of the vault was followed'
 	}
@@ -339,4 +348,53 @@ fn test_vault_read_write_and_conflicts() ! {
 	if _ := vault_read(root, 'readme.txt') {
 		assert false, 'a .txt file was read'
 	}
+}
+
+fn test_version_less() {
+	assert version_less('dev', '0.5.0')
+	assert !version_less('0.5.0', 'dev')
+	assert version_less('0.4.0', '0.5.0')
+	assert version_less('0.5.0', '0.10.0') // numbers, not strings
+	assert version_less('v0.9.9', '1.0.0')
+	assert version_less('0.5.0-beta.2', '0.5.0')
+	assert !version_less('0.5.0', '0.5.0-beta.2')
+	assert version_less('0.5.0-beta.2', '0.5.0-beta.10')
+	assert version_less('0.5.0-beta', '0.5.0-beta.1')
+	assert !version_less('0.5.0', '0.5.0')
+	assert !version_less('0.5.1', '0.5.0')
+}
+
+fn test_install_files_moves_old_aside_and_rolls_back() ! {
+	root := os.join_path(os.temp_dir(), 'valentine_update_test')
+	os.rmdir_all(root) or {}
+	src, dst := os.join_path(root, 'new'), os.join_path(root, 'app')
+	os.mkdir_all(os.join_path(src, 'sub'))!
+	os.mkdir_all(dst)!
+	defer {
+		os.rmdir_all(root) or {}
+	}
+	os.write_file(os.join_path(src, 'valentine.exe'), 'new exe')!
+	os.write_file(os.join_path(src, 'sub', 'extra.txt'), 'new file')!
+	os.write_file(os.join_path(dst, 'valentine.exe'), 'old exe')!
+	os.write_file(os.join_path(dst, 'mine.txt'), 'untouched')!
+
+	olds := install_files(src, dst)!
+	assert olds == [os.join_path(dst, 'valentine.exe.old')]
+	assert os.read_file(os.join_path(dst, 'valentine.exe'))! == 'new exe'
+	assert os.read_file(os.join_path(dst, 'valentine.exe.old'))! == 'old exe'
+	assert os.read_file(os.join_path(dst, 'sub', 'extra.txt'))! == 'new file'
+	assert os.read_file(os.join_path(dst, 'mine.txt'))! == 'untouched'
+
+	// A file that cannot be written (a file stands where its folder should be) undoes the
+	// whole install.
+	os.write_file(os.join_path(src, 'valentine.exe'), 'newer exe')!
+	os.mkdir_all(os.join_path(src, 'zz'))!
+	os.write_file(os.join_path(src, 'zz', 'f.txt'), 'x')!
+	os.write_file(os.join_path(dst, 'zz'), 'a file')!
+	mut failed := false
+	install_files(src, dst) or { failed = true }
+	assert failed
+	assert os.read_file(os.join_path(dst, 'valentine.exe'))! == 'new exe'
+	assert os.read_file(os.join_path(dst, 'sub', 'extra.txt'))! == 'new file'
+	assert os.read_file(os.join_path(dst, 'zz'))! == 'a file'
 }

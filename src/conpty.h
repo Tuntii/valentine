@@ -275,6 +275,24 @@ static int valentine_run_and_wait(const wchar_t *cmdline) {
 	return 0;
 }
 
+// valentine_spawn starts cmdline and does not wait. No handles are inherited: the new
+// process must not hold this one's listening sockets.
+static int valentine_spawn(const wchar_t *cmdline) {
+	STARTUPINFOW si;
+	PROCESS_INFORMATION pi;
+	ZeroMemory(&si, sizeof(si));
+	ZeroMemory(&pi, sizeof(pi));
+	si.cb = sizeof(si);
+	wchar_t *cmd = valentine_wcsdup(cmdline);
+	if (!cmd) return ERROR_NOT_ENOUGH_MEMORY;
+	BOOL ok = CreateProcessW(NULL, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi);
+	HeapFree(GetProcessHeap(), 0, cmd);
+	if (!ok) return (int)GetLastError();
+	CloseHandle(pi.hThread);
+	CloseHandle(pi.hProcess);
+	return 0;
+}
+
 // Real Windows build number (GetVersionEx lies without a manifest; RtlGetVersion does not).
 static int valentine_windows_build(void) {
 	typedef LONG (WINAPI *rtl_get_version_t)(OSVERSIONINFOW *);
@@ -318,7 +336,11 @@ static void valentine_maximize(void *hwnd) {
 // Returns 1 if this is the only running Valentine. The mutex lives as long as the process.
 static int valentine_single_instance(void) {
 	HANDLE m = CreateMutexW(NULL, FALSE, L"Local\\ValentineTerminalMultiplexer");
-	return m != NULL && GetLastError() != ERROR_ALREADY_EXISTS;
+	if (m && GetLastError() == ERROR_ALREADY_EXISTS) {
+		CloseHandle(m); // or the mutex outlives the other instance and a retry never succeeds
+		return 0;
+	}
+	return m != NULL;
 }
 
 // Asks the running Valentine's window (maybe hidden in the tray) to come to the front.

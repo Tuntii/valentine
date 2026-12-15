@@ -39,6 +39,12 @@ static void vw_quit(HWND h) {
 	PostMessageW(h, WM_CLOSE, 0, 0);
 }
 
+// valentine_quit exits for real (not to the tray); safe from any thread.
+static void valentine_quit(void) {
+	HWND h = FindWindowW(L"webview", L"Valentine");
+	if (h) vw_quit(h);
+}
+
 static void vw_menu(HWND h) {
 	HMENU menu = CreatePopupMenu();
 	AppendMenuW(menu, MF_STRING, VW_MENU_SHOW, L"Show Valentine");
@@ -151,6 +157,7 @@ static void valentine_window_init(void *w) { (void)w; }
 static void valentine_window_op(void *w, int op) { (void)w; (void)op; }
 static int valentine_window_zoomed(void *w) { (void)w; return 0; }
 static void valentine_set_controller(void *c) { (void)c; }
+static void valentine_quit(void) {}
 #endif
 
 #endif

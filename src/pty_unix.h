@@ -106,6 +106,10 @@ static int valentine_std_write(const void *buf, int len) {
 	return valentine_pty_write(1, buf, len) == 0 ? len : -1;
 }
 
+static int valentine_std_err_write(const void *buf, int len) {
+	return valentine_pty_write(2, buf, len) == 0 ? len : -1;
+}
+
 // Held until the process exits; the kernel drops the lock even after a crash.
 static int valentine_single_instance(const char *lock_path) {
 	int fd = open(lock_path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);

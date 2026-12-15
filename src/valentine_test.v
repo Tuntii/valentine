@@ -398,3 +398,47 @@ fn test_install_files_moves_old_aside_and_rolls_back() ! {
 	assert os.read_file(os.join_path(dst, 'sub', 'extra.txt'))! == 'new file'
 	assert os.read_file(os.join_path(dst, 'zz'))! == 'a file'
 }
+
+fn test_deny_hit() {
+	assert deny_hit('gh pr merge 298 --squash') != none
+	assert deny_hit('git push origin main') != none
+	assert deny_hit('PR\'ları main\'e birleştir') != none
+	assert deny_hit('merge et, bayrağı bones için aç') != none
+	assert deny_hit('git push -u origin feature/quote-race') == none
+	assert deny_hit('gh pr view 298') == none
+	assert deny_hit('git log --oneline -5') == none
+	assert deny_rules().all(!it.starts_with('#') && it.trim_space() != '')
+}
+
+fn test_pretooluse_verdict() {
+	assert pretooluse_verdict('{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"gh pr merge 1"}}') != none
+	assert pretooluse_verdict('{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git status"}}') == none
+	assert pretooluse_verdict('{"hook_event_name":"PreToolUse","tool_name":"PowerShell","tool_input":{"command":"gh pr merge 1"}}') != none
+	assert pretooluse_verdict('{"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"command":"gh pr merge 1"}}') == none
+	assert pretooluse_verdict('{"hook_event_name":"Stop"}') == none
+}
+
+// One hit and one miss per rule in deny.txt, boundary negatives included.
+fn test_deny_each_rule() {
+	hits := ['gh pr merge 5', 'git push origin main', 'git push master', 'git push origin x --force', 'git push -f origin x',
+		'git merge dev', 'gh release create v1', 'git tag v1', 'make deploy', 'cut a release', 'merge et', 'merge edin',
+		'merge le', 'birleştir', 'update dns', 'rm -rf /tmp/x', 'ssh host rm file', 'kubectl get pods',
+		'docker compose -f x.yml up -d prod', 'GIT PUSH ORIGIN MAIN']
+	misses := ['gh pr merged', 'git push origin maintenance', 'git push origin feature', 'git push origin x --set-upstream',
+		'git push --follow-tags origin x', 'git status', 'gh pr list', 'git tagline', 'redeploy', 'redeployed', 'prerelease',
+		'merge etc', 'merge lexicon', 'dnsmasq', 'rm -rfx', 'ssh host ls', 'sshd -t', 'kubectlx', 'docker compose up -d dev',
+		'docker compose ps']
+	for h in hits {
+		assert deny_hit(h) != none, h
+	}
+	for m in misses {
+		assert deny_hit(m) == none, m
+	}
+}
+
+fn test_deny_rules_compile() {
+	assert compiled_rules.len == deny_rules().len
+	for r in compiled_rules {
+		assert r.res.len > 0
+	}
+}

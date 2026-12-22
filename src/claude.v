@@ -12,10 +12,6 @@ import sync
 import time
 import x.json2
 
-// bash_claude is the claude wrapper bash panes import from BASH_FUNC_claude%%. Like every
-// shell's wrapper it reads the account file on each start (see write_claude_account).
-const bash_claude = r'() { local d=$(cat "$VALENTINE_CLAUDE_ACCOUNT" 2>/dev/null); env ${d:+"CLAUDE_CONFIG_DIR=$d"} claude --settings "$VALENTINE_CLAUDE_SETTINGS" --mcp-config "$VALENTINE_MCP_CONFIG" "$@"; }'
-
 const hook_events = ['SessionStart', 'SessionEnd', 'UserPromptSubmit', 'Stop', 'Notification']
 
 const mcp_tools = r'[
@@ -107,6 +103,10 @@ fn write_claude_files(data_dir string, port int, token string) ! {
 		os.setenv('CLAUDE_CODE_NO_FLICKER', '1', true)
 	}
 }
+
+// bash_claude is the claude wrapper bash panes import from BASH_FUNC_claude%%. Like every
+// shell's wrapper it reads the account file on each start (see write_claude_account).
+const bash_claude = r'() { local d=$(cat "$VALENTINE_CLAUDE_ACCOUNT" 2>/dev/null); env ${d:+"CLAUDE_CONFIG_DIR=$d"} claude --settings "$VALENTINE_CLAUDE_SETTINGS" --mcp-config "$VALENTINE_MCP_CONFIG" "$@"; }'
 
 // write_claude_account records the config folder of the Claude account picked in Settings.
 // Every pane's claude wrapper reads the file on each start, so a switch reaches open panes

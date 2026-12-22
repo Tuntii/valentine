@@ -109,6 +109,7 @@ async function submitMessage(p, text, press, screen) {
     if (Date.now() > until) throw new Error('Enter was not pressed: the message did not show up in Claude\'s message box, so a prompt may be open. Look with read_pane; answer a prompt with one character or keys and send the message again, or press keys ["enter"] if the text is there');
     await sleep(100);
   }
+  if (claude && !p.inClaude) throw new Error('Claude ended while the message was typed, so it was not sent; the text may be at the shell prompt');
   press(p, '\r');
 }
 const DRAFT_WAIT_MS = 4000; // a busy PC draws late

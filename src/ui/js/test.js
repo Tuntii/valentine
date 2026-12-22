@@ -159,6 +159,12 @@ const tests = {
     await assert.rejects(refused, /Enter was not pressed/);
     await next; // a refused message does not hold up the next one
     assert.deepEqual(sent, ['yes please', 'after', '\r']);
+    sent = [];
+    const late = say('rm -rf x');
+    setTimeout(() => { p.inClaude = false; }, 50); // Claude exits; its shell shows the text at a prompt
+    await assert.rejects(late, /Claude ended/);
+    assert.deepEqual(sent, ['rm -rf x']);
+    draft = '';
     p.inClaude = false; // other agents: nothing is known about their screen
     sent = [];
     await say('x\ny');

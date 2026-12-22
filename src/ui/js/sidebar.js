@@ -146,7 +146,8 @@ function assignTodo(t, p) {
   saveTodos();
   typeToAgent(p, `[Valentine task #${t.id}] ${t.title}${t.note ? '\n' + t.note : ''}\n\n` +
     `When it is finished, call todo_update with id ${t.id}, status done and a one-line note of what you did. ` +
-    'If you get stuck or need me, keep it in_progress and put what is blocking it in the note.')
+    'If you get stuck or need me, keep it in_progress and put what is blocking it in the note. ' +
+    `(#${t.id})`) // its own ending, so submitMessage tells it from the last card's on the screen
     .catch(e => {
       Object.assign(t, was);
       saveTodos();

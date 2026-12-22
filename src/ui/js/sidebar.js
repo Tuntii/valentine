@@ -258,18 +258,22 @@ function renderLook() {
 // ---- Claude accounts: the backend hands the picked folder to every pane's claude wrapper ----
 
 let claudeAccounts = []; // [{name, dir}]; Default (value '') is not stored
+let claudeDir = ''; // the account in use
 
 function renderAccounts(active) {
   const sel = $('#claudeAccount');
   sel.replaceChildren(el('option', '', { value: '', textContent: 'Default' }),
     ...claudeAccounts.map(a => el('option', '', { value: a.dir, textContent: `${a.name} (${a.dir})` })));
-  sel.value = active;
+  sel.value = claudeDir = active;
   if (sel.value !== active) pickAccount(''); // its account was removed elsewhere
 }
 
-function pickAccount(dir) {
-  $('#claudeAccount').value = dir;
-  send({ type: 'config', name: 'claude_dir', value: dir });
+// pickAccount switches; when the folder cannot be made, the account in use stays and shows.
+async function pickAccount(dir) {
+  const r = await ask({ type: 'config', name: 'claude_dir', value: dir }, 5000);
+  if (r && !r.error) claudeDir = dir;
+  else flash(`Claude account not switched: ${r?.error || 'no answer'}`);
+  $('#claudeAccount').value = claudeDir;
 }
 
 function saveAccounts() {
@@ -294,7 +298,7 @@ $('#accountForm').onsubmit = e => {
   if (!claudeAccounts.some(a => a.dir === dir)) claudeAccounts.push({ name, dir });
   saveAccounts();
   e.target.reset();
-  renderAccounts(dir);
+  renderAccounts(claudeDir);
   pickAccount(dir); // its first `claude` signs in
 };
 

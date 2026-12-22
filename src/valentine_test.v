@@ -156,14 +156,19 @@ fn test_claude_account_file() ! {
 	}
 	file := os.join_path(dir, 'claude-account')
 	work := os.join_path(dir, 'work')
+	write_claude_account(dir, '')!
+	assert !os.exists(file) // nobody picked an account: the wrappers change nothing
 	write_claude_account(dir, work)!
 	assert os.read_file(file)! == work
 	assert os.is_dir(work) // created, so Claude finds a folder to sign in to
-	write_claude_account(dir, '~/x')!
-	assert os.read_file(file)! == os.home_dir() + '/x'
-	os.unsetenv('CLAUDE_CONFIG_DIR')
+	home := os.join_path(os.home_dir(), 'valentine_account_test')
+	defer {
+		os.rmdir(home) or {}
+	}
+	write_claude_account(dir, '~/valentine_account_test')!
+	assert os.read_file(file)! == os.home_dir() + '/valentine_account_test'
 	write_claude_account(dir, '')!
-	assert os.read_file(file)! == '' // Default: the wrappers unset the variable
+	assert os.read_file(file)! == '' // back to Default
 	// A relative folder or a newline would reach the shells as is.
 	write_claude_account(dir, 'rel') or { assert err.msg().contains('absolute') }
 	write_claude_account(dir, work + '\nx') or { assert err.msg().contains('absolute') }

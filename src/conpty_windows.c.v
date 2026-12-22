@@ -27,6 +27,7 @@ fn C.valentine_autostart_enabled() int
 fn C.valentine_autostart_set(cmdline &u16) int
 fn C.valentine_std_read(buf voidptr, len int) int
 fn C.valentine_std_write(buf voidptr, len int) int
+fn C.valentine_std_err_write(buf voidptr, len int) int
 
 // Every shell reports to the UI through two sequences in its prompt:
 //   OSC 133;D;<exit code>  the previous command finished (FinalTerm shell integration)

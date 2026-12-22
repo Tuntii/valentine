@@ -157,8 +157,9 @@ fn post_valentine(path string, body string, pane string, wait time.Duration) !st
 	return resp.body
 }
 
-// run_hook is `valentine hook`: forwards the event on stdin to the pane's Valentine. It always
-// exits 0 and prints nothing: the todo board stays out of Claude's context until it asks.
+// run_hook is `valentine hook`: forwards the event on stdin to the pane's Valentine. It exits 0
+// and prints nothing: the todo board stays out of Claude's context until it asks. The one
+// exception is a PreToolUse refusal (stderr, exit 2).
 fn run_hook() {
 	pane := os.getenv('VALENTINE_PANE')
 	if pane == '' {
@@ -172,6 +173,10 @@ fn run_hook() {
 			break
 		}
 		body << buf[..n]
+	}
+	if msg := pretooluse_verdict(body.bytestr()) {
+		C.valentine_std_err_write(msg.str, msg.len)
+		exit(2)
 	}
 	// Never print() here: V's GUI startup points stdout at the pane's console, so anything
 	// printed paints over Claude's screen instead of reaching Claude.

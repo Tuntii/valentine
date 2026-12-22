@@ -422,6 +422,7 @@ function onClaude(p, m) {
     case 'SessionStart':
       p.inClaude = p.claudeRan = true;
       p.claude = m.session_id;
+      p.transcript = m.transcript;
       clearTimeout(p.busyTimer); // hooks own the badge from here
       setStatus(p, 'claude');
       break;
@@ -438,7 +439,7 @@ function onClaude(p, m) {
       break;
     case 'SessionEnd':
       p.inClaude = false;
-      p.claude = '';
+      p.claude = p.transcript = '';
       setStatus(p, '');
       break;
   }
@@ -662,7 +663,8 @@ function findPane(ref) {
     return active;
   }
   const want = String(ref).toLowerCase();
-  const hits = allPanes().filter(p => p.id === ref || p.title.toLowerCase() === want);
+  let hits = allPanes().filter(p => p.id === ref || p.title.toLowerCase() === want);
+  if (!hits.length) hits = allPanes().filter(p => tabName(p).toLowerCase() === want); // what the tabs and inbox show
   if (hits.length === 1) return hits[0];
   throw new Error(hits.length ? `several panes are named "${ref}"; use its id` : `no pane "${ref}"; call list_panes`);
 }
@@ -682,7 +684,7 @@ function paneText(p, from, to) {
 
 const MCP_TOOLS = {
   list_panes: () => JSON.stringify(allPanes().map(p => ({
-    id: p.id, name: p.title, cwd: p.cwd, shell: p.shell || shells[0], focused: p === active,
+    id: p.id, name: p.title, tab: tabName(p), cwd: p.cwd, shell: p.shell || shells[0], focused: p === active,
     terminal_title: p.appTitle || '', // e.g. what Claude Code, OpenCode or Grok call themselves
     shell_running: p.running, command_running: !!p.busySince, claude_code: !!p.inClaude,
     status: p.badge.textContent || 'idle',
@@ -715,12 +717,28 @@ const MCP_TOOLS = {
     return code === null ? `still running after ${secs}s (left running)\n${out}` : `exit code ${code}\n${out}`;
   },
 
-  send_text: ({ pane, text, enter = true }, from, remote) => {
+  // Where the session in that pane is written; claude.v reads it and returns its messages.
+  read_agent: ({ pane }, from, remote) => {
+    if (remote) throw new Error('read_agent works only on this PC; use read_pane');
+    const p = findPane(pane);
+    if (!p.transcript) throw new Error('no Claude Code session has reported from that pane; use read_pane');
+    return p.transcript;
+  },
+
+  send_text: async ({ pane, text, keys, enter }, from, remote) => {
     const p = findPane(pane);
     if (!p.running) throw new Error('that pane has no running shell');
-    // A message to an agent from you while away says so; keystrokes for a prompt stay as they are.
-    const msg = remote && island.away && p.inClaude && enter && islandStatus(p) !== 'claude-ask' && String(text ?? '').trim().length > 1;
-    send({ type: 'input', pane_id: p.id, data: (msg ? AWAY_PREFIX : '') + String(text ?? '') + (enter ? '\r' : '') });
+    const presses = [].concat(keys ?? []).map(k => keyBytes(k, p.term.modes.applicationCursorKeysMode));
+    enter ??= !presses.length || !!text; // keys alone are sent as they are
+    for (const data of presses) {
+      send({ type: 'input', pane_id: p.id, data });
+      await sleep(100); // Escape right before another key would read as Alt+key
+    }
+    // Claude takes text and Enter arriving together for a paste and leaves it unsent, so a message
+    // is typed first. Keystrokes for a prompt stay as they are: a late Enter could answer the next one.
+    const msg = p.inClaude && enter && islandStatus(p) !== 'claude-ask' && String(text ?? '').trim().length > 1;
+    if (msg) await typeToAgent(p, (remote && island.away ? AWAY_PREFIX : '') + text);
+    else send({ type: 'input', pane_id: p.id, data: String(text ?? '') + (enter ? '\r' : '') });
     if (enter) commandStarted(p);
     return 'sent';
   },

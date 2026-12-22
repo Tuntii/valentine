@@ -276,6 +276,20 @@ function layoutGraph({ nodes, edges }, prev = new Map(), steps = Math.max(20, Ma
   return pos;
 }
 
+const KEYS = {
+  enter: '\r', escape: '\x1b', tab: '\t', 'shift+tab': '\x1b[Z', backspace: '\x7f',
+  up: '\x1b[A', down: '\x1b[B', right: '\x1b[C', left: '\x1b[D',
+};
+
+// keyBytes is what a terminal sends for a named key (send_text's keys). appCursor: the program
+// asked for application cursor keys, so the arrows are ESC O A instead of ESC [ A.
+function keyBytes(name, appCursor) {
+  const k = String(name).toLowerCase(), ctrl = /^ctrl\+([a-z])$/.exec(k);
+  if (ctrl) return String.fromCharCode(ctrl[1].charCodeAt(0) - 96);
+  if (!Object.hasOwn(KEYS, k)) throw new Error(`unknown key "${name}"; use ctrl+a to ctrl+z, ${Object.keys(KEYS).join(', ')}`);
+  return appCursor ? KEYS[k].replace(/\[(?=[A-D]$)/, 'O') : KEYS[k];
+}
+
 // osc52Text decodes an OSC 52 clipboard write ("c;<base64>"): what Claude Code's fullscreen
 // view and tmux or vim over ssh copy with. null for a read request ("?") or bad data.
 function osc52Text(data) {

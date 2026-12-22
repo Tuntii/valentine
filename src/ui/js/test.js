@@ -5,8 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const code = fs.readFileSync(path.join(__dirname, 'tree.js'), 'utf8');
-const { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, mdToHtml, noteGraph, layoutGraph, osc52Text } =
-  new Function(`${code}\nreturn { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, mdToHtml, noteGraph, layoutGraph, osc52Text };`)();
+const { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, mdToHtml, noteGraph, layoutGraph, osc52Text, keyBytes } =
+  new Function(`${code}\nreturn { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, mdToHtml, noteGraph, layoutGraph, osc52Text, keyBytes };`)();
 
 const tests = {
   'sanitize keeps a valid tree': () => {
@@ -136,6 +136,16 @@ const tests = {
     assert.equal(osc52Text('c;'), null);
     assert.equal(osc52Text('c;%%%'), null);
     assert.equal(osc52Text('nodata'), null);
+  },
+  'keyBytes names the keys an agent cannot type': () => {
+    assert.equal(keyBytes('ctrl+u'), '\x15');
+    assert.equal(keyBytes('Ctrl+C'), '\x03');
+    assert.equal(keyBytes('escape'), '\x1b');
+    assert.equal(keyBytes('up'), '\x1b[A');
+    assert.equal(keyBytes('up', true), '\x1bOA');
+    assert.equal(keyBytes('shift+tab', true), '\x1b[Z'); // only the arrows change
+    assert.throws(() => keyBytes('ctrl+1'), /unknown key/);
+    assert.throws(() => keyBytes('constructor'), /unknown key/);
   },
 };
 

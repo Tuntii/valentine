@@ -103,7 +103,7 @@ grok mcp add -s user valentine "/path/to/valentine" -- mcp
 opencode mcp add --global valentine -- "/path/to/valentine" mcp
 ```
 
-Tools: `list_panes`, `read_pane`, `run_command`, `send_text`, `open_pane`, `close_pane` and
+Tools: `list_panes`, `read_pane`, `run_command`, `send_text`, `read_agent`, `open_pane`, `close_pane` and
 `ask_agent`, which types a message into another agent's pane and returns its answer.
 `todo_list`, `todo_add`, `todo_update` and `todo_delete` keep a per-project task board
 (to do → in progress → done) that you also see and edit under Sidebar → Todo; an agent's

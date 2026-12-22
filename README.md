@@ -167,3 +167,5 @@ Security problems: please follow [SECURITY.md](SECURITY.md).
 
 MIT, see [LICENSE](LICENSE). xterm.js is MIT licensed, see
 [src/ui/vendor/LICENSE-xterm](src/ui/vendor/LICENSE-xterm).
+
+Working on a project of your own? Show it on [r/ForgeYourProject](https://www.reddit.com/r/ForgeYourProject).

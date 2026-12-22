@@ -141,13 +141,17 @@ function todoRow(t) {
 // "done" from a Stop, which also fires when the agent stops to ask something.
 function assignTodo(t, p) {
   if (!p.inClaude) return flash(`${p.title} is not running Claude Code`);
-  t.pane = p.id;
-  t.status = 'in_progress';
+  const was = { pane: t.pane, status: t.status };
+  Object.assign(t, { pane: p.id, status: 'in_progress' });
   saveTodos();
   typeToAgent(p, `[Valentine task #${t.id}] ${t.title}${t.note ? '\n' + t.note : ''}\n\n` +
     `When it is finished, call todo_update with id ${t.id}, status done and a one-line note of what you did. ` +
     'If you get stuck or need me, keep it in_progress and put what is blocking it in the note.')
-    .catch(e => flash(`${p.title}: ${e.message}`));
+    .catch(e => {
+      Object.assign(t, was);
+      saveTodos();
+      flash(`${p.title}: ${e.message}`);
+    });
 }
 
 function addTodo(project, title, status = 'todo', note = '') {

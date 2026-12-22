@@ -338,7 +338,6 @@ function input(p, d) {
     return;
   }
   send({ type: 'input', pane_id: p.id, data: d });
-  if (p.prompting && answersPrompt(d)) p.prompting = false;
   // No save here: serializing the scrollback on every Enter stalled the UI; the echo
   // marks the pane dirty and the idle timer in main.js saves it.
   if (d.includes('\r')) commandStarted(p);
@@ -348,7 +347,7 @@ function exited(p, code) {
   if (!p?.term) return;
   p.running = false;
   p.integrated = false;
-  p.inClaude = p.prompting = false;
+  p.inClaude = false;
   p.busySince = 0;
   p.servers.clear();
   setStatus(p, '');
@@ -419,8 +418,6 @@ function setStatus(p, status, detail) {
 
 function onClaude(p, m) {
   if (!p) return;
-  if (opensPrompt(m)) p.prompting = true;
-  else if (m.event !== 'Notification') p.prompting = false; // a turn starts or ends: no dialog is left
   switch (m.event) {
     case 'SessionStart':
       p.inClaude = p.claudeRan = true;
@@ -740,7 +737,7 @@ const MCP_TOOLS = {
         await sleep(100); // Escape right before another key would read as Alt+key
       }
       // One character answers a prompt and goes out with its Enter: a late one could answer the next.
-      if (p.inClaude && enter && text.trim().length > 1) await submitMessage(p, (remote && island.away ? AWAY_PREFIX : '') + text, press);
+      if (p.inClaude && enter && text.trim().length > 1) await submitMessage(p, (remote && island.away ? AWAY_PREFIX : '') + text, press, visible);
       else if (text || enter) press(p, text + (enter ? '\r' : ''));
       return 'sent';
     });
@@ -794,7 +791,9 @@ function press(p, data) {
 }
 
 // typeToAgent types a message into the agent in pane p and submits it; it fails when it could not.
-const typeToAgent = (p, text) => inTurn(p, () => submitMessage(p, String(text), press));
+const typeToAgent = (p, text) => inTurn(p, () => submitMessage(p, String(text), press, visible));
+
+const visible = p => screenText(p, p.term.rows);
 
 function screenText(p, lines = 80) {
   const end = p.term.buffer.active.baseY + p.term.rows;

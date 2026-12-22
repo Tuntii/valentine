@@ -83,39 +83,35 @@ function parseHeaders(text) {
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-// opensPrompt tells whether a Claude hook event means a dialog now waits for keys. Claude also
-// notifies about an idle session or a finished login; those leave the message box open.
-// shortcut: an MCP server's form is known only from its notification, about 6 s after it opens.
-function opensPrompt({ event, notice, message }) {
-  if (event === 'PermissionRequest') return true; // at once; permission_prompt comes 6 s later
-  if (event !== 'Notification') return false;
-  return notice ? /^(permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input)$/.test(notice)
-    : /permission/i.test(message); // a Claude too old to name the type
-}
-
-// answersPrompt tells whether keystrokes close Claude's dialog: Enter, Escape or an option's number.
-// shortcut: a dialog with several questions stays open after the first answer, and nothing says so.
-const answersPrompt = data => data.includes('\r') || /^[\x1b1-9]$/.test(data);
-
 // inTurn runs the jobs that type into a pane one after another, so two agents' messages never mix.
 function inTurn(p, job) {
   return p.typing = Promise.resolve(p.typing).catch(() => {}).then(job);
 }
 
+// draftMarks counts on Claude's screen what a text typed into its message box leaves there: the
+// text's end (all of a short one, behind the box's >), or the [Pasted text #1] a long one becomes.
+function draftMarks(screen, text) {
+  const bare = s => s.replace(/[\s│]+/g, '').replace(/❯/g, '>');
+  const t = bare(text), shown = bare(screen);
+  return [t.length > 24 || t[0] === '!' ? t.slice(-24) : '>' + t, '[Pastedtext#'].map(mark => shown.split(mark).length - 1);
+}
+
 // submitMessage types text into the agent in pane p and presses Enter a moment later: Claude and
 // some others take text and Enter arriving together for a paste and leave it unsent. In a dialog
-// that Enter would mean yes, so it is not pressed once one is open.
-// shortcut: a dialog that opens less than a hook's trip (tens of ms) before the Enter is missed.
-async function submitMessage(p, text, press) {
-  if (p.prompting) throw new Error('Claude is showing a prompt in that pane and Enter would answer it. Answer with one character or keys, or close it with keys ["escape"], then send the message');
+// that Enter would mean yes, and Claude's hooks do not tell when one is open. But a dialog hides
+// the message box, so Enter is pressed only once the text shows there.
+async function submitMessage(p, text, press, screen) {
   // In Claude a raw LF is a newline in the prompt; elsewhere a newline could submit early.
-  const claude = !!p.inClaude;
+  const claude = p.inClaude, before = draftMarks(screen(p), text), until = Date.now() + DRAFT_WAIT_MS;
   press(p, claude ? text.replace(/\r\n?/g, '\n') : text.replace(/\s*[\r\n]+\s*/g, ' '));
   await sleep(300);
-  if (p.prompting) throw new Error('a prompt opened in that pane while the message was typed; the message is not sent, it may be in the input box');
-  if (!!p.inClaude !== claude) throw new Error('the agent in that pane started or ended while the message was typed; it is not sent');
+  while (claude && !draftMarks(screen(p), text).some((n, i) => n > before[i])) {
+    if (Date.now() > until) throw new Error('Enter was not pressed: the message did not show up in Claude\'s message box, so a prompt may be open. Look with read_pane; answer a prompt with one character or keys and send the message again, or press keys ["enter"] if the text is there');
+    await sleep(100);
+  }
   press(p, '\r');
 }
+const DRAFT_WAIT_MS = 4000; // a busy PC draws late
 
 // ---- island (the pill at the top of the screen, island.h) ------------------------
 

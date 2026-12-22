@@ -5,8 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const code = fs.readFileSync(path.join(__dirname, 'tree.js'), 'utf8');
-const { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, mdToHtml, noteGraph, layoutGraph, osc52Text, keyBytes, opensPrompt, answersPrompt, inTurn, submitMessage } =
-  new Function(`${code}\nreturn { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, mdToHtml, noteGraph, layoutGraph, osc52Text, keyBytes, opensPrompt, answersPrompt, inTurn, submitMessage };`)();
+const { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, mdToHtml, noteGraph, layoutGraph, osc52Text, keyBytes, draftMarks, inTurn, submitMessage } =
+  new Function(`${code}\nreturn { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, mdToHtml, noteGraph, layoutGraph, osc52Text, keyBytes, draftMarks, inTurn, submitMessage };`)();
 
 const tests = {
   'sanitize keeps a valid tree': () => {
@@ -137,30 +137,32 @@ const tests = {
     assert.equal(osc52Text('c;%%%'), null);
     assert.equal(osc52Text('nodata'), null);
   },
-  'only a real dialog counts as a prompt': () => {
-    const notice = n => opensPrompt({ event: 'Notification', notice: n, message: '' });
-    assert.ok(opensPrompt({ event: 'PermissionRequest' }));
-    assert.ok(notice('permission_prompt') && notice('elicitation_dialog'));
-    assert.ok(!notice('idle_prompt') && !notice('auth_success') && !opensPrompt({ event: 'Stop' }));
-    assert.ok(opensPrompt({ event: 'Notification', message: 'Claude needs your permission to use Bash' })); // an old Claude
-    assert.ok(!opensPrompt({ event: 'Notification', message: 'Claude is waiting for your input' }));
-    assert.ok(['\r', '1\r', '\x1b', '2'].every(answersPrompt));
-    assert.ok(!['\x1b[A', 'x', '12'].some(answersPrompt));
+  'draftMarks sees a message in the box, not in a dialog': () => { // screens copied from Claude Code 2.1.354
+    const box = t => `● evet\n─────\n> ${t}\n─────\n  ⏵⏵ auto mode on`, dialog = '  Select model\n  > 2.  Opus 5.6 √   For complex\n                     work';
+    const shows = (screen, text) => draftMarks(screen, text).some((n, i) => n > draftMarks(box(''), text)[i]);
+    assert.ok(shows(box('evet'), 'evet') && shows(box('evet').replace('>', '❯'), 'evet'));
+    assert.ok(shows(box('[Pasted text #1]'), 'uzun metin '.repeat(90)));
+    assert.ok(shows(box('yüzden devam ediyorum ve bi\n  tiriyorum\n  ikinci satır'), 'birinci, bu yüzden devam ediyorum ve bitiriyorum\nikinci satır'));
+    assert.ok(!shows(dialog, 'evet') && !shows(dialog, 'bu metin bir sorunun üstüne yazılıyor') && !shows(box(''), 'evet'));
   },
   'a message never presses Enter in a dialog, and two messages never mix': async () => {
-    const sent = [], press = (p, d) => sent.push(d), p = { inClaude: true };
-    await Promise.all([inTurn(p, () => submitMessage(p, 'a\r\nb', press)), inTurn(p, () => submitMessage(p, 'c', press))]);
-    assert.deepEqual(sent.splice(0), ['a\nb', '\r', 'c', '\r']);
-    const late = inTurn(p, () => submitMessage(p, 'late', press));
-    const after = inTurn(p, () => submitMessage(p, 'after', press));
-    setTimeout(() => { p.prompting = true; }, 50);
-    await assert.rejects(late, /not sent/);
-    await assert.rejects(after, /showing a prompt/); // a failed message does not hold up the next one
-    assert.deepEqual(sent.splice(0), ['late']);
-    p.prompting = false;
-    setTimeout(() => { p.inClaude = false; }, 50);
-    await assert.rejects(inTurn(p, () => submitMessage(p, 'gone', press)), /started or ended/);
-    assert.deepEqual(sent, ['gone']);
+    let sent = [], draft = '', dialog = false;
+    const p = { inClaude: true }, screen = () => (dialog ? '  Allow?\n  > 1. Yes' : `> ${draft}`);
+    const press = (p, d) => { sent.push(d); if (!dialog) draft = d === '\r' ? '' : draft + d; };
+    const say = text => inTurn(p, () => submitMessage(p, text, press, screen));
+    await Promise.all([say('a\r\nb'), say('c')]);
+    assert.deepEqual(sent, ['a\nb', '\r', 'c', '\r']);
+    sent = [];
+    dialog = true;
+    const refused = say('yes please'), next = say('after');
+    refused.catch(() => { dialog = false; }); // someone answers the dialog
+    await assert.rejects(refused, /Enter was not pressed/);
+    await next; // a refused message does not hold up the next one
+    assert.deepEqual(sent, ['yes please', 'after', '\r']);
+    p.inClaude = false; // other agents: nothing is known about their screen
+    sent = [];
+    await say('x\ny');
+    assert.deepEqual(sent, ['x y', '\r']);
   },
   'keyBytes names the keys an agent cannot type': () => {
     assert.equal(keyBytes('ctrl+u'), '\x15');

@@ -69,8 +69,10 @@ const cmd_prompt = r'$e]133;D$e\$e]9;9;"$P"$e\$P$G'
 
 // cmd's equivalent of the PowerShell claude wrapper (doskey macros apply to typed input).
 // Without an account file the variable is left alone; set /p leaves it unset on an empty one.
-// No spaces before $T or the closing bracket: they would become part of the value.
-const cmd_claude_macro = r'doskey claude=(if exist "%VALENTINE_CLAUDE_ACCOUNT%" (set CLAUDE_CONFIG_DIR=$Tset /p CLAUDE_CONFIG_DIR=$L"%VALENTINE_CLAUDE_ACCOUNT%"))$Tclaude --settings "%VALENTINE_CLAUDE_SETTINGS%" --mcp-config "%VALENTINE_MCP_CONFIG%" $*'
+// ^& and not $T, which is a line break: the shell would report the command finished too early.
+// No spaces before ^& or the closing bracket: they would become part of the value.
+// shortcut: set /p reads in the console's code page, so a folder with letters outside it is not found.
+const cmd_claude_macro = r'doskey claude=(if exist "%VALENTINE_CLAUDE_ACCOUNT%" (set CLAUDE_CONFIG_DIR=^&set /p CLAUDE_CONFIG_DIR=$L"%VALENTINE_CLAUDE_ACCOUNT%"))^&claude --settings "%VALENTINE_CLAUDE_SETTINGS%" --mcp-config "%VALENTINE_MCP_CONFIG%" $*'
 
 // Git Bash and WSL bash read it from the environment (WSL via WSLENV). BEL-terminated:
 // Git Bash's console layer eats ESC-\ terminated OSC. A .bashrc that sets its own

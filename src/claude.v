@@ -92,9 +92,7 @@ fn write_claude_files(data_dir string, port int, token string) ! {
 	os.write_file(session_file(), json.encode(Session{ port: port, token: token }))!
 	os.setenv('VALENTINE_CLAUDE_SETTINGS', settings, true)
 	os.setenv('VALENTINE_MCP_CONFIG', mcp, true)
-	account := os.join_path(data_dir, 'claude-account')
-	os.rm(account) or {} // no file until an account is picked, see write_claude_account
-	os.setenv('VALENTINE_CLAUDE_ACCOUNT', account, true)
+	os.setenv('VALENTINE_CLAUDE_ACCOUNT', os.join_path(data_dir, 'claude-account'), true)
 	// Claude's classic renderer draws into the pane's scrollback, so the wheel scrolls the
 	// pane instead of the conversation and the prompt slides off screen. Fullscreen keeps
 	// the prompt pinned and scrolls inside Claude, as in Windows Terminal. A value the user

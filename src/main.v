@@ -58,7 +58,13 @@ fn main() {
 		unclean:  unclean
 	}
 	write_claude_files(data_dir, http_port, token) or { fatal('cannot write ${data_dir}: ${err}') }
-	write_claude_account(data_dir, store.get_config('ui_claude_dir')) or { note('claude account: ${err}') }
+	claude_dir := store.get_config('ui_claude_dir')
+	if claude_dir == '' {
+		os.rm(os.join_path(data_dir, 'claude-account')) or {} // Default: new shells have nothing to clear
+	}
+	// When its folder cannot be made now (an unplugged drive), the file still names the picked
+	// account, so claude fails there instead of quietly using another one.
+	write_claude_account(data_dir, claude_dir) or { note('claude account: ${err}') }
 	spawn app.serve_ws(ws_port)
 	spawn app.serve_http(http_port)
 	wait_for_port(http_port)

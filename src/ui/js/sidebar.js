@@ -261,6 +261,53 @@ function renderLook() {
   }));
 }
 
+// ---- Claude accounts: the backend hands the picked folder to every pane's claude wrapper ----
+
+let claudeAccounts = []; // [{name, dir}]; Default (value '') is not stored
+let claudeDir = ''; // the account in use
+
+function renderAccounts(active) {
+  const sel = $('#claudeAccount');
+  sel.replaceChildren(el('option', '', { value: '', textContent: 'Default' }),
+    ...claudeAccounts.map(a => el('option', '', { value: a.dir, textContent: `${a.name} (${a.dir})` })));
+  sel.value = claudeDir = active;
+  if (sel.value !== active) pickAccount(''); // its account was removed elsewhere
+}
+
+// pickAccount switches; when the folder cannot be made, the account in use stays and shows.
+async function pickAccount(dir) {
+  const r = await ask({ type: 'config', name: 'claude_dir', value: dir }, 5000);
+  if (r && !r.error) claudeDir = dir;
+  else flash(`Claude account not switched: ${r?.error || 'no answer'}`);
+  $('#claudeAccount').value = claudeDir;
+}
+
+function saveAccounts() {
+  send({ type: 'config', name: 'claude_accounts', value: JSON.stringify(claudeAccounts) });
+}
+
+$('#claudeAccount').onchange = e => pickAccount(e.target.value);
+$('#accountRemove').onclick = () => {
+  const dir = $('#claudeAccount').value;
+  if (!dir) return;
+  claudeAccounts = claudeAccounts.filter(a => a.dir !== dir);
+  saveAccounts();
+  renderAccounts('');
+  pickAccount('');
+};
+$('#accountForm').onsubmit = e => {
+  e.preventDefault();
+  const f = e.target.elements, name = f.namedItem('name').value.trim();
+  const dir = f.namedItem('dir').value.trim() || `~/.claude-${name}`;
+  // The backend takes only an absolute folder (or one under ~).
+  if (!name || !/^(~|\/|[A-Za-z]:[\\/])/.test(dir)) return toast('Folder must be a full path or start with ~');
+  if (!claudeAccounts.some(a => a.dir === dir)) claudeAccounts.push({ name, dir });
+  saveAccounts();
+  e.target.reset();
+  renderAccounts(claudeDir);
+  pickAccount(dir); // its first `claude` signs in
+};
+
 // parseList reads a stored JSON config value, falling back when it is missing or broken.
 function parseList(json, fallback) {
   if (!json) return fallback;

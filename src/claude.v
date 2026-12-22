@@ -95,6 +95,7 @@ fn write_claude_files(data_dir string, port int, token string) ! {
 	os.write_file(session_file(), json.encode(Session{ port: port, token: token }))!
 	os.setenv('VALENTINE_CLAUDE_SETTINGS', settings, true)
 	os.setenv('VALENTINE_MCP_CONFIG', mcp, true)
+	os.setenv('VALENTINE_CLAUDE_ACCOUNT', os.join_path(data_dir, 'claude-account'), true)
 	// Claude's classic renderer draws into the pane's scrollback, so the wheel scrolls the
 	// pane instead of the conversation and the prompt slides off screen. Fullscreen keeps
 	// the prompt pinned and scrolls inside Claude, as in Windows Terminal. A value the user
@@ -102,6 +103,32 @@ fn write_claude_files(data_dir string, port int, token string) ! {
 	if os.getenv('CLAUDE_CODE_NO_FLICKER') == '' {
 		os.setenv('CLAUDE_CODE_NO_FLICKER', '1', true)
 	}
+}
+
+// bash_claude is the claude wrapper bash panes import from BASH_FUNC_claude%%. Like every
+// shell's wrapper it reads the account file on each start (see write_claude_account).
+const bash_claude = r'() { local d=$(cat "$VALENTINE_CLAUDE_ACCOUNT" 2>/dev/null); env ${d:+"CLAUDE_CONFIG_DIR=$d"} claude --settings "$VALENTINE_CLAUDE_SETTINGS" --mcp-config "$VALENTINE_MCP_CONFIG" "$@"; }'
+
+// write_claude_account records the config folder of the Claude account picked in Settings.
+// Every pane's claude wrapper reads the file on each start, so a switch reaches open panes
+// too. '' is Default: the wrappers leave the shell's own CLAUDE_CONFIG_DIR alone. cmd keeps
+// what its wrapper set, so going back to Default empties the file, and cmd then clears it.
+fn write_claude_account(data_dir string, dir string) ! {
+	file := os.join_path(data_dir, 'claude-account')
+	mut d := ''
+	if dir == '' {
+		if !os.exists(file) {
+			return
+		}
+	} else {
+		d = if dir.starts_with('~') { os.home_dir() + dir[1..] } else { dir }
+		// The shells pass the file's one line on as is.
+		if !os.is_abs_path(d) || d.bytes().any(it < 32) {
+			return error('Claude account folder must be an absolute path: ${dir}')
+		}
+		os.mkdir_all(d)!
+	}
+	os.write_file(file, d)!
 }
 
 fn session_file() string {

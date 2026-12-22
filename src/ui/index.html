@@ -158,6 +158,15 @@
       <button id="updateCheck" class="icon" style="width: auto; padding: 0 8px" title="Look for a newer release">Check for updates</button></div>
     <h4>New terminals start in (empty: your home folder)</h4>
     <input id="startDir" placeholder="Folder path" spellcheck="false" aria-label="Start folder">
+    <h4>Claude account: `claude` in every pane starts with it, open panes included (not WSL)</h4>
+    <div class="row"><select id="claudeAccount" aria-label="Claude account" style="flex: 1"></select>
+      <button id="accountRemove" class="icon" style="width: auto; padding: 0 8px" title="Forget this account (its folder stays)">Remove</button></div>
+    <form class="add" id="accountForm">
+      <h4>New account: its login and settings live in a folder of their own; the first `claude` signs in</h4>
+      <input name="name" placeholder="Name, e.g. work" required>
+      <input name="dir" placeholder="Folder (empty: ~/.claude-name)" spellcheck="false">
+      <button>Add</button>
+    </form>
     <h4>Theme</h4>
     <div id="themeList" style="display: flex; flex-direction: column; gap: 6px"></div>
     <div class="row"><h4 style="flex: 1">Colors</h4>

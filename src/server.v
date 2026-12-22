@@ -24,8 +24,9 @@ const links_js = $embed_file('ui/vendor/addon-web-links.js')
 const logo_png = $embed_file('../assets/valentine.png')
 
 // ui_config is what the UI may store for itself (sidebar notes, shortcuts, theme);
-// each value is opaque to the backend.
-const ui_config = ['notes', 'shortcuts', 'theme', 'colors', 'start_dir', 'http', 'feeds', 'vault', 'worf', 'relay', 'todos', 'island', 'sentry']
+// each value is opaque to the backend, except claude_dir (see write_claude_account).
+const ui_config = ['notes', 'shortcuts', 'theme', 'colors', 'start_dir', 'http', 'feeds', 'vault', 'worf', 'relay', 'todos', 'island', 'sentry',
+	'claude_accounts', 'claude_dir']
 
 // InMsg is every UI -> backend message; each type uses a subset of the fields.
 struct InMsg {
@@ -296,6 +297,17 @@ fn (mut app App) handle(mut c websocket.Client, m InMsg) ! {
 		'config' {
 			if m.name !in ui_config {
 				return error('unknown config ${m.name}')
+			}
+			if m.name == 'claude_dir' {
+				mut res := FetchMsg{
+					kind:   'fetched'
+					req_id: m.req_id
+				}
+				write_claude_account(app.data_dir, m.value) or { res.error = err.msg() }
+				app.send(json.encode(res).bytes(), .text_frame)
+				if res.error != '' {
+					return
+				}
 			}
 			app.store.set_config('ui_' + m.name, m.value)!
 		}

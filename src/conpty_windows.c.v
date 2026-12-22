@@ -39,7 +39,13 @@ const prompt_hook = r'if (Get-Module PSReadLine) { Set-PSReadLineOption -History
 $global:__valentine_prompt = $function:prompt
 function global:claude {
     $exe = Get-Command claude -CommandType Application -ErrorAction Stop | Select-Object -First 1
-    & $exe.Source --settings $env:VALENTINE_CLAUDE_SETTINGS --mcp-config $env:VALENTINE_MCP_CONFIG @args
+    # The account picked in Settings, for this run only; none (Default) leaves the variable alone.
+    $own = $env:CLAUDE_CONFIG_DIR
+    $dir = Get-Content -Raw -Encoding UTF8 -LiteralPath $env:VALENTINE_CLAUDE_ACCOUNT -ErrorAction SilentlyContinue
+    try {
+        if ($dir) { $env:CLAUDE_CONFIG_DIR = $dir }
+        & $exe.Source --settings $env:VALENTINE_CLAUDE_SETTINGS --mcp-config $env:VALENTINE_MCP_CONFIG @args
+    } finally { $env:CLAUDE_CONFIG_DIR = $own }
 }
 function global:prompt {
     $ok = $?
@@ -62,7 +68,11 @@ function global:prompt {
 const cmd_prompt = r'$e]133;D$e\$e]9;9;"$P"$e\$P$G'
 
 // cmd's equivalent of the PowerShell claude wrapper (doskey macros apply to typed input).
-const cmd_claude_macro = r'doskey claude=claude --settings "%VALENTINE_CLAUDE_SETTINGS%" --mcp-config "%VALENTINE_MCP_CONFIG%" $*'
+// Without an account file the variable is left alone; set /p leaves it unset on an empty one.
+// ^& and not $T, which is a line break: the shell would report the command finished too early.
+// No spaces before ^& or the closing bracket: they would become part of the value.
+// shortcut: set /p reads in the console's code page, so a folder with letters outside it is not found.
+const cmd_claude_macro = r'doskey claude=(if exist "%VALENTINE_CLAUDE_ACCOUNT%" (set CLAUDE_CONFIG_DIR=^&set /p CLAUDE_CONFIG_DIR=$L"%VALENTINE_CLAUDE_ACCOUNT%"))^&claude --settings "%VALENTINE_CLAUDE_SETTINGS%" --mcp-config "%VALENTINE_MCP_CONFIG%" $*'
 
 // Git Bash and WSL bash read it from the environment (WSL via WSLENV). BEL-terminated:
 // Git Bash's console layer eats ESC-\ terminated OSC. A .bashrc that sets its own
@@ -208,8 +218,7 @@ fn prepare_shell_env() {
 	os.setenv('PROMPT_COMMAND', bash_prompt_command, true)
 	os.setenv('CHERE_INVOKING', '1', true) // Git Bash: start in the pane's cwd, not $HOME
 	// bash imports exported functions from BASH_FUNC_<name>%% variables.
-	os.setenv('BASH_FUNC_claude%%', r'() { command claude --settings "$VALENTINE_CLAUDE_SETTINGS" --mcp-config "$VALENTINE_MCP_CONFIG" "$@"; }',
-		true)
+	os.setenv('BASH_FUNC_claude%%', bash_claude, true)
 	wslenv := os.getenv('WSLENV')
 	os.setenv('WSLENV', if wslenv == '' { 'PROMPT_COMMAND' } else { '${wslenv}:PROMPT_COMMAND' },
 		true)

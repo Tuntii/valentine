@@ -12,13 +12,13 @@ import sync
 import time
 import x.json2
 
-const hook_events = ['SessionStart', 'SessionEnd', 'UserPromptSubmit', 'Stop', 'Notification']
+const hook_events = ['SessionStart', 'SessionEnd', 'UserPromptSubmit', 'Stop', 'Notification', 'PermissionRequest']
 
 const mcp_tools = r'[
 {"name": "list_panes", "description": "List Valentine terminal panes: id, name, current directory, shell, whether a command or Claude Code is running, and which pane is focused. The Sentry pane (hidden: true) lives outside the grid; it is shown with Ctrl+` and is never split or closed.", "inputSchema": {"type": "object", "properties": {}}},
 {"name": "read_pane", "description": "Read the last lines of a pane as plain text (screen and scrollback).", "inputSchema": {"type": "object", "properties": {"pane": {"type": "string", "description": "Pane id or name (case-insensitive). Defaults to the focused pane."}, "lines": {"type": "integer", "description": "Lines from the bottom; default 80, max 2000."}}}},
 {"name": "run_command", "description": "Type a command into the shell of a pane, wait for it to finish and return its output and exit code. Refuses when the pane is busy or running Claude Code. On timeout the command keeps running; read it later with read_pane.", "inputSchema": {"type": "object", "properties": {"pane": {"type": "string", "description": "Pane id or name. Defaults to the focused pane."}, "command": {"type": "string"}, "timeout_seconds": {"type": "integer", "description": "Default 60, max 120."}}, "required": ["command"]}},
-{"name": "send_text", "description": "Send keystrokes to a pane: an answer to a prompt, a message to an agent, or named keys such as ctrl+c. Presses Enter after text unless enter is false; keys without text are sent as they are.", "inputSchema": {"type": "object", "properties": {"pane": {"type": "string", "description": "Pane id or name. Defaults to the focused pane."}, "text": {"type": "string"}, "keys": {"type": "array", "items": {"type": "string"}, "description": "Keys pressed before the text, in order: ctrl+a to ctrl+z, enter, escape, tab, shift+tab, backspace, up, down, left, right. [\"ctrl+u\"] clears a line left in an input box."}, "enter": {"type": "boolean"}}}},
+{"name": "send_text", "description": "Send keystrokes to a pane: an answer to a prompt, a message to an agent, or named keys such as ctrl+c. Presses Enter after text unless enter is false; keys without text are sent as they are. While Claude Code shows a prompt (a permission, a question) only a one-character answer or keys are taken, so a message cannot approve it by accident.", "inputSchema": {"type": "object", "properties": {"pane": {"type": "string", "description": "Pane id or name. Defaults to the focused pane."}, "text": {"type": "string"}, "keys": {"type": "array", "items": {"type": "string"}, "description": "Keys pressed before the text, in order: ctrl+a to ctrl+z, enter, escape, tab, shift+tab, backspace, up, down, left, right. [\"ctrl+u\"] clears a line left in an input box."}, "enter": {"type": "boolean"}}}},
 {"name": "open_pane", "description": "Split a pane and start a new shell in it. Returns the new pane id. New panes always go to the grid: asked to split the hidden Sentry pane, it splits the grid pane used last.", "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "cwd": {"type": "string", "description": "Working directory (absolute path)."}, "shell": {"type": "string", "description": "powershell, cmd, gitbash or wsl on Windows; zsh, bash or fish elsewhere. Defaults to the default shell."}, "command": {"type": "string", "description": "Command to run once the shell is ready."}, "split_from": {"type": "string", "description": "Pane to split; defaults to the focused pane."}, "direction": {"type": "string", "enum": ["right", "down"]}}}},
 {"name": "ask_agent", "description": "Talk to the AI agent (Claude Code, OpenCode, Grok, ...) running in another pane: types your message there as if the user wrote it, waits until that agent has answered, and returns its screen. Use list_panes to find agents and read_pane to look at their output without interrupting them. Never ask your own pane.", "inputSchema": {"type": "object", "properties": {"pane": {"type": "string", "description": "Pane id or name of the agent to ask."}, "message": {"type": "string"}, "timeout_seconds": {"type": "integer", "description": "Default 300, max 600. On timeout the current screen is returned."}}, "required": ["pane", "message"]}},
 {"name": "read_agent", "description": "Read the last messages of the Claude Code session in a pane: what the user asked and what Claude answered, without tool calls. read_pane shows only the current screen of a Claude pane; use this to learn what it was doing. Works only on this PC.", "inputSchema": {"type": "object", "properties": {"pane": {"type": "string", "description": "Pane id or name. Defaults to the focused pane."}, "messages": {"type": "integer", "description": "Messages from the end; default 10, max 50."}}}},
@@ -52,6 +52,7 @@ struct ClaudeMsg {
 	session_id string
 	transcript string // the session's JSONL file, for read_agent
 	message    string
+	notice     string // Notification: its type, e.g. permission_prompt or idle_prompt
 }
 
 struct UiResult {
@@ -172,6 +173,7 @@ fn (mut app App) on_hook(pane string, body string) !string {
 		session_id: session
 		transcript: json_str(ev, 'transcript_path')
 		message:    json_str(ev, 'message')
+		notice:     json_str(ev, 'notification_type')
 	}).bytes(), .text_frame)
 	return ''
 }

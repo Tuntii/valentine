@@ -86,11 +86,10 @@ function onIsland(data) {
       showWindow();
       pickPane(p);
     } else if (ev === 'btn') { // Claude's permission prompt: Enter takes its first option (yes), Esc says no
-      send({ type: 'input', pane_id: p.id, data: arg === 'allow' ? '\r' : '\x1b' });
+      input(p, arg === 'allow' ? '\r' : '\x1b');
       setStatus(p, arg === 'allow' ? 'claude-busy' : 'claude-wait');
     } else if (ev === 'reply' && arg && p.running) {
-      typeToAgent(p, arg);
-      setStatus(p, 'claude-busy');
+      typeToAgent(p, arg).then(() => setStatus(p, 'claude-busy'), e => islandFlash(ISLAND_COLOR['claude-ask'], tabName(p), e.message));
     }
     return;
   }

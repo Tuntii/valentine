@@ -338,6 +338,7 @@ function input(p, d) {
     return;
   }
   send({ type: 'input', pane_id: p.id, data: d });
+  if (p.prompting && answersPrompt(d)) p.prompting = false;
   // No save here: serializing the scrollback on every Enter stalled the UI; the echo
   // marks the pane dirty and the idle timer in main.js saves it.
   if (d.includes('\r')) commandStarted(p);
@@ -347,7 +348,7 @@ function exited(p, code) {
   if (!p?.term) return;
   p.running = false;
   p.integrated = false;
-  p.inClaude = false;
+  p.inClaude = p.prompting = false;
   p.busySince = 0;
   p.servers.clear();
   setStatus(p, '');
@@ -418,6 +419,8 @@ function setStatus(p, status, detail) {
 
 function onClaude(p, m) {
   if (!p) return;
+  if (opensPrompt(m)) p.prompting = true;
+  else if (m.event !== 'Notification') p.prompting = false; // a turn starts or ends: no dialog is left
   switch (m.event) {
     case 'SessionStart':
       p.inClaude = p.claudeRan = true;
@@ -663,8 +666,8 @@ function findPane(ref) {
     return active;
   }
   const want = String(ref).toLowerCase();
-  let hits = allPanes().filter(p => p.id === ref || p.title.toLowerCase() === want);
-  if (!hits.length) hits = allPanes().filter(p => tabName(p).toLowerCase() === want); // what the tabs and inbox show
+  // The stored name or the one the tabs and inbox show.
+  const hits = allPanes().filter(p => p.id === ref || [p.title, tabName(p)].some(n => n.toLowerCase() === want));
   if (hits.length === 1) return hits[0];
   throw new Error(hits.length ? `several panes are named "${ref}"; use its id` : `no pane "${ref}"; call list_panes`);
 }
@@ -725,22 +728,22 @@ const MCP_TOOLS = {
     return p.transcript;
   },
 
-  send_text: async ({ pane, text, keys, enter }, from, remote) => {
+  send_text: ({ pane, text, keys, enter }, from, remote) => {
     const p = findPane(pane);
     if (!p.running) throw new Error('that pane has no running shell');
+    text = String(text ?? '');
     const presses = [].concat(keys ?? []).map(k => keyBytes(k, p.term.modes.applicationCursorKeysMode));
     enter ??= !presses.length || !!text; // keys alone are sent as they are
-    for (const data of presses) {
-      send({ type: 'input', pane_id: p.id, data });
-      await sleep(100); // Escape right before another key would read as Alt+key
-    }
-    // Claude takes text and Enter arriving together for a paste and leaves it unsent, so a message
-    // is typed first. Keystrokes for a prompt stay as they are: a late Enter could answer the next one.
-    const msg = p.inClaude && enter && islandStatus(p) !== 'claude-ask' && String(text ?? '').trim().length > 1;
-    if (msg) await typeToAgent(p, (remote && island.away ? AWAY_PREFIX : '') + text);
-    else send({ type: 'input', pane_id: p.id, data: String(text ?? '') + (enter ? '\r' : '') });
-    if (enter) commandStarted(p);
-    return 'sent';
+    return inTurn(p, async () => {
+      for (const data of presses) {
+        press(p, data);
+        await sleep(100); // Escape right before another key would read as Alt+key
+      }
+      // One character answers a prompt and goes out with its Enter: a late one could answer the next.
+      if (p.inClaude && enter && text.trim().length > 1) await submitMessage(p, (remote && island.away ? AWAY_PREFIX : '') + text, press);
+      else if (text || enter) press(p, text + (enter ? '\r' : ''));
+      return 'sent';
+    });
   },
 
   open_pane: ({ name, cwd, shell, command, split_from, direction }) => {
@@ -784,16 +787,14 @@ const MCP_TOOLS = {
   },
 };
 
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-
-// typeToAgent types a message into the agent in pane p and submits it.
-async function typeToAgent(p, text) {
-  // In Claude a raw LF is a newline in the prompt; elsewhere a newline could submit early.
-  const body = p.inClaude ? String(text).replace(/\r\n?/g, '\n') : String(text).replace(/\s*[\r\n]+\s*/g, ' ');
-  send({ type: 'input', pane_id: p.id, data: body });
-  await sleep(300); // some TUIs treat text and Enter arriving together as a paste
-  send({ type: 'input', pane_id: p.id, data: '\r' });
+// press is input() for text nobody watches being typed: a pane that closed is an error.
+function press(p, data) {
+  if (byId(p.id) !== p || !p.running) throw new Error('the pane closed before everything was sent');
+  input(p, data);
 }
+
+// typeToAgent types a message into the agent in pane p and submits it; it fails when it could not.
+const typeToAgent = (p, text) => inTurn(p, () => submitMessage(p, String(text), press));
 
 function screenText(p, lines = 80) {
   const end = p.term.buffer.active.baseY + p.term.rows;

@@ -5,8 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const code = fs.readFileSync(path.join(__dirname, 'tree.js'), 'utf8');
-const { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, mdToHtml, noteGraph, layoutGraph, osc52Text, keyBytes } =
-  new Function(`${code}\nreturn { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, mdToHtml, noteGraph, layoutGraph, osc52Text, keyBytes };`)();
+const { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, mdToHtml, noteGraph, layoutGraph, osc52Text, keyBytes, opensPrompt, answersPrompt, inTurn, submitMessage } =
+  new Function(`${code}\nreturn { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, mdToHtml, noteGraph, layoutGraph, osc52Text, keyBytes, opensPrompt, answersPrompt, inTurn, submitMessage };`)();
 
 const tests = {
   'sanitize keeps a valid tree': () => {
@@ -137,6 +137,31 @@ const tests = {
     assert.equal(osc52Text('c;%%%'), null);
     assert.equal(osc52Text('nodata'), null);
   },
+  'only a real dialog counts as a prompt': () => {
+    const notice = n => opensPrompt({ event: 'Notification', notice: n, message: '' });
+    assert.ok(opensPrompt({ event: 'PermissionRequest' }));
+    assert.ok(notice('permission_prompt') && notice('elicitation_dialog'));
+    assert.ok(!notice('idle_prompt') && !notice('auth_success') && !opensPrompt({ event: 'Stop' }));
+    assert.ok(opensPrompt({ event: 'Notification', message: 'Claude needs your permission to use Bash' })); // an old Claude
+    assert.ok(!opensPrompt({ event: 'Notification', message: 'Claude is waiting for your input' }));
+    assert.ok(['\r', '1\r', '\x1b', '2'].every(answersPrompt));
+    assert.ok(!['\x1b[A', 'x', '12'].some(answersPrompt));
+  },
+  'a message never presses Enter in a dialog, and two messages never mix': async () => {
+    const sent = [], press = (p, d) => sent.push(d), p = { inClaude: true };
+    await Promise.all([inTurn(p, () => submitMessage(p, 'a\r\nb', press)), inTurn(p, () => submitMessage(p, 'c', press))]);
+    assert.deepEqual(sent.splice(0), ['a\nb', '\r', 'c', '\r']);
+    const late = inTurn(p, () => submitMessage(p, 'late', press));
+    const after = inTurn(p, () => submitMessage(p, 'after', press));
+    setTimeout(() => { p.prompting = true; }, 50);
+    await assert.rejects(late, /not sent/);
+    await assert.rejects(after, /showing a prompt/); // a failed message does not hold up the next one
+    assert.deepEqual(sent.splice(0), ['late']);
+    p.prompting = false;
+    setTimeout(() => { p.inClaude = false; }, 50);
+    await assert.rejects(inTurn(p, () => submitMessage(p, 'gone', press)), /started or ended/);
+    assert.deepEqual(sent, ['gone']);
+  },
   'keyBytes names the keys an agent cannot type': () => {
     assert.equal(keyBytes('ctrl+u'), '\x15');
     assert.equal(keyBytes('Ctrl+C'), '\x03');
@@ -149,14 +174,16 @@ const tests = {
   },
 };
 
-let failed = 0;
-for (const [name, fn] of Object.entries(tests)) {
-  try {
-    fn();
-    console.log(`ok    ${name}`);
-  } catch (e) {
-    failed++;
-    console.log(`FAIL  ${name}\n${e.message}`);
+(async () => {
+  let failed = 0;
+  for (const [name, fn] of Object.entries(tests)) {
+    try {
+      await fn();
+      console.log(`ok    ${name}`);
+    } catch (e) {
+      failed++;
+      console.log(`FAIL  ${name}\n${e.message}`);
+    }
   }
-}
-process.exit(failed ? 1 : 0);
+  process.exit(failed ? 1 : 0);
+})();

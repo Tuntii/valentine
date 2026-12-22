@@ -130,13 +130,37 @@ fn test_mcp_protocol() {
 	assert mcp_handle('{"jsonrpc":"2.0","method":"notifications/initialized"}', '') == ''
 	list := mcp_handle('{"jsonrpc":"2.0","id":"a","method":"tools/list"}', '')
 	assert !list.contains('\n') // one JSON-RPC message per line
-	for tool in ['list_panes', 'read_pane', 'run_command', 'send_text', 'open_pane', 'ask_agent', 'close_pane', 'todo_list', 'todo_add', 'todo_update', 'todo_delete'] {
+	for tool in ['list_panes', 'read_pane', 'run_command', 'send_text', 'open_pane', 'ask_agent', 'read_agent', 'close_pane', 'todo_list', 'todo_add', 'todo_update', 'todo_delete'] {
 		assert list.contains('"name": "${tool}"')
 	}
 	assert mcp_handle('{"jsonrpc":"2.0","id":2,"method":"x"}', '').contains('-32601')
 	assert mcp_handle('not json', '').contains('-32700')
 }
 
+
+fn test_transcript_text() ! {
+	path := os.join_path(os.temp_dir(), 'valentine_transcript_test.jsonl')
+	defer {
+		os.rm(path) or {}
+	}
+	os.write_file(path, [
+		'{"type":"user","timestamp":"t1","message":{"content":"ilk istek"}}',
+		'{"type":"user","isMeta":true,"message":{"content":"added by Claude Code"}}',
+		'{"type":"assistant","isSidechain":true,"message":{"content":[{"type":"text","text":"subagent"}]}}',
+		'{"type":"assistant","timestamp":"t2","message":{"content":[{"type":"text","text":"cevap"},{"type":"tool_use","name":"Bash"}]}}',
+		'{"type":"user","message":{"content":[{"type":"tool_result","content":"output"}]}}',
+		'{"type":"assistant","timest', // being written
+	].join('\n'))!
+	assert transcript_text(path, 10)! == '[user t1] ilk istek\n\n[assistant t2] cevap'
+	assert transcript_text(path, 1)! == '[assistant t2] cevap'
+	// Longer than the part that is read: the cut first line is dropped, the end is there.
+	os.write_file(path, '{"type":"user","message":{"content":"' + 'ş'.repeat(int(transcript_tail)) +
+		'"}}\n{"type":"user","timestamp":"t3","message":{"content":"son"}}\n')!
+	assert transcript_text(path, 10)! == '[user t3] son'
+	if _ := transcript_text(path + '.gone', 1) {
+		assert false
+	}
+}
 
 fn test_panes_are_not_claude_child_sessions() {
 	os.setenv('CLAUDE_CODE_CHILD_SESSION', '1', true)

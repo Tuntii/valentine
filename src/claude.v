@@ -18,9 +18,10 @@ const mcp_tools = r'[
 {"name": "list_panes", "description": "List Valentine terminal panes: id, name, current directory, shell, whether a command or Claude Code is running, and which pane is focused. The Sentry pane (hidden: true) lives outside the grid; it is shown with Ctrl+` and is never split or closed.", "inputSchema": {"type": "object", "properties": {}}},
 {"name": "read_pane", "description": "Read the last lines of a pane as plain text (screen and scrollback).", "inputSchema": {"type": "object", "properties": {"pane": {"type": "string", "description": "Pane id or name (case-insensitive). Defaults to the focused pane."}, "lines": {"type": "integer", "description": "Lines from the bottom; default 80, max 2000."}}}},
 {"name": "run_command", "description": "Type a command into the shell of a pane, wait for it to finish and return its output and exit code. Refuses when the pane is busy or running Claude Code. On timeout the command keeps running; read it later with read_pane.", "inputSchema": {"type": "object", "properties": {"pane": {"type": "string", "description": "Pane id or name. Defaults to the focused pane."}, "command": {"type": "string"}, "timeout_seconds": {"type": "integer", "description": "Default 60, max 120."}}, "required": ["command"]}},
-{"name": "send_text", "description": "Send keystrokes to a pane, e.g. an answer to a prompt or \u0003 for Ctrl+C. Presses Enter afterwards unless enter is false.", "inputSchema": {"type": "object", "properties": {"pane": {"type": "string", "description": "Pane id or name. Defaults to the focused pane."}, "text": {"type": "string"}, "enter": {"type": "boolean"}}, "required": ["text"]}},
+{"name": "send_text", "description": "Send keystrokes to a pane: an answer to a prompt, a message to an agent, or named keys such as ctrl+c. Presses Enter after text unless enter is false; keys without text are sent as they are. A message to Claude Code is submitted only once it shows in its message box, so it cannot approve an open prompt by accident; answer a prompt with one character or keys.", "inputSchema": {"type": "object", "properties": {"pane": {"type": "string", "description": "Pane id or name. Defaults to the focused pane."}, "text": {"type": "string"}, "keys": {"type": "array", "items": {"type": "string"}, "description": "Keys pressed before the text, in order: ctrl+a to ctrl+z, enter, escape, tab, shift+tab, backspace, up, down, left, right. [\"ctrl+u\"] clears a line left in an input box."}, "enter": {"type": "boolean"}}}},
 {"name": "open_pane", "description": "Split a pane and start a new shell in it. Returns the new pane id. New panes always go to the grid: asked to split the hidden Sentry pane, it splits the grid pane used last.", "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}, "cwd": {"type": "string", "description": "Working directory (absolute path)."}, "shell": {"type": "string", "description": "powershell, cmd, gitbash or wsl on Windows; zsh, bash or fish elsewhere. Defaults to the default shell."}, "command": {"type": "string", "description": "Command to run once the shell is ready."}, "split_from": {"type": "string", "description": "Pane to split; defaults to the focused pane."}, "direction": {"type": "string", "enum": ["right", "down"]}}}},
 {"name": "ask_agent", "description": "Talk to the AI agent (Claude Code, OpenCode, Grok, ...) running in another pane: types your message there as if the user wrote it, waits until that agent has answered, and returns its screen. Use list_panes to find agents and read_pane to look at their output without interrupting them. Never ask your own pane.", "inputSchema": {"type": "object", "properties": {"pane": {"type": "string", "description": "Pane id or name of the agent to ask."}, "message": {"type": "string"}, "timeout_seconds": {"type": "integer", "description": "Default 300, max 600. On timeout the current screen is returned."}}, "required": ["pane", "message"]}},
+{"name": "read_agent", "description": "Read the last messages of the Claude Code session in a pane: what the user asked and what Claude answered, without tool calls. read_pane shows only the current screen of a Claude pane; use this to learn what it was doing. Works only on this PC.", "inputSchema": {"type": "object", "properties": {"pane": {"type": "string", "description": "Pane id or name. Defaults to the focused pane."}, "messages": {"type": "integer", "description": "Messages from the end; default 10, max 50."}}}},
 {"name": "close_pane", "description": "Close a pane and terminate its shell. The Sentry pane is only hidden; its shell keeps running.", "inputSchema": {"type": "object", "properties": {"pane": {"type": "string", "description": "Pane id or name."}}, "required": ["pane"]}},
 {"name": "todo_list", "description": "List the tasks of a project in the Valentine todo board (like a Jira board): id, title, status (todo, in_progress, done) and note. Use it to see where the work stands before starting and keep it current as you go.", "inputSchema": {"type": "object", "properties": {"project": {"type": "string", "description": "Project name. Defaults to the folder name of the directory of your pane; * lists every project."}}}},
 {"name": "todo_add", "description": "Add a task to the todo board of a project. Returns the new task.", "inputSchema": {"type": "object", "properties": {"title": {"type": "string"}, "project": {"type": "string", "description": "Defaults to the folder name of the directory of your pane."}, "status": {"type": "string", "enum": ["todo", "in_progress", "done"]}, "note": {"type": "string"}}, "required": ["title"]}},
@@ -47,7 +48,9 @@ struct ClaudeMsg {
 	kind       string @[json: 'type']
 	pane_id    string
 	event      string
+	source     string // SessionStart: startup, resume, clear or compact
 	session_id string
+	transcript string // the session's JSONL file, for read_agent
 	message    string
 }
 
@@ -120,7 +123,7 @@ fn post_valentine(path string, body string, pane string, wait time.Duration) !st
 		data:         body
 		header:       header
 		read_timeout: wait
-	) or { return error('Valentine is not running') }
+	) or { return error('Valentine did not answer; is it running? (${err})') }
 	if resp.status_code != 200 {
 		return error(resp.body)
 	}
@@ -165,7 +168,9 @@ fn (mut app App) on_hook(pane string, body string) !string {
 		kind:       'claude'
 		pane_id:    pane
 		event:      event
+		source:     json_str(ev, 'source')
 		session_id: session
+		transcript: json_str(ev, 'transcript_path')
 		message:    json_str(ev, 'message')
 	}).bytes(), .text_frame)
 	return ''
@@ -174,6 +179,11 @@ fn (mut app App) on_hook(pane string, body string) !string {
 fn json_str(m map[string]json2.Any, key string) string {
 	v := m[key] or { return '' }
 	return if v is string { v } else { '' }
+}
+
+fn json_true(m map[string]json2.Any, key string) bool {
+	v := m[key] or { return false }
+	return v.bool()
 }
 
 // run_mcp is `valentine mcp`: a stdio MCP server (newline-delimited JSON-RPC). Tool calls
@@ -245,7 +255,16 @@ fn mcp_handle(line string, from string) string {
 			res := post_valentine('/call', body, '', 630 * time.second) or {
 				json.encode(UiResult{ text: err.msg(), is_error: true })
 			}
-			r := json.decode(UiResult, res) or { UiResult{ text: res, is_error: true } }
+			mut r := json.decode(UiResult, res) or { UiResult{ text: res, is_error: true } }
+			if !r.is_error && json_str(params, 'name') == 'read_agent' {
+				a := (params['arguments'] or { json2.Any(0) }).as_map()
+				n := (a['messages'] or { json2.Any(10) }).int()
+				r = if text := transcript_text(r.text, n) {
+					UiResult{ text: text }
+				} else {
+					UiResult{ text: 'cannot read the session: ${err}', is_error: true }
+				}
+			}
 			return '{"jsonrpc":"2.0","id":${id},"result":{"content":[{"type":"text","text":${json.encode(r.text)}}],"isError":${r.is_error}}}'
 		}
 		'ping' {
@@ -255,6 +274,52 @@ fn mcp_handle(line string, from string) string {
 			return rpc_error(id, -32601, 'method not found')
 		}
 	}
+}
+
+const transcript_tail = u64(4 * 1024 * 1024)
+
+// transcript_text returns the last n messages of a Claude Code transcript (JSONL), oldest
+// first. Only the end of the file is read: long sessions grow past 50 MB.
+fn transcript_text(path string, n int) !string {
+	size := os.file_size(path)
+	start := if size > transcript_tail { size - transcript_tail } else { u64(0) }
+	mut f := os.open(path)!
+	defer {
+		f.close()
+	}
+	lines := f.read_bytes_at(int(size - start), start).bytestr().split_into_lines()
+	first := if start > 0 { 1 } else { 0 } // the first line is cut
+	want := if n < 1 { 1 } else if n > 50 { 50 } else { n }
+	mut out := []string{}
+	for i := lines.len - 1; i >= first && out.len < want; i-- {
+		ev := (json2.decode[json2.Any](lines[i]) or { continue }).as_map()
+		kind := json_str(ev, 'type')
+		// isMeta: text Claude Code added itself; isSidechain: a subagent's conversation.
+		if kind !in ['user', 'assistant'] || json_true(ev, 'isMeta') || json_true(ev, 'isSidechain') {
+			continue
+		}
+		text := message_text((ev['message'] or { continue }).as_map())
+		if text != '' {
+			out << '[${kind} ${json_str(ev, 'timestamp')}] ${text}'
+		}
+	}
+	return if out.len == 0 { '(no messages)' } else { out.reverse().join('\n\n') }
+}
+
+// message_text joins the text parts of a message; tool calls and results have none.
+fn message_text(m map[string]json2.Any) string {
+	c := m['content'] or { return '' }
+	if c is string {
+		return c.trim_space()
+	}
+	mut parts := []string{}
+	for p in c.as_array() {
+		t := json_str(p.as_map(), 'text')
+		if t != '' {
+			parts << t
+		}
+	}
+	return parts.join('\n').trim_space()
 }
 
 struct RelayConfig {

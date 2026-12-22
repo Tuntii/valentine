@@ -5,8 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const code = fs.readFileSync(path.join(__dirname, 'tree.js'), 'utf8');
-const { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, mdToHtml, noteGraph, layoutGraph, osc52Text } =
-  new Function(`${code}\nreturn { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, mdToHtml, noteGraph, layoutGraph, osc52Text };`)();
+const { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, mdToHtml, noteGraph, layoutGraph, osc52Text, keyBytes, draftMarks, inTurn, submitMessage } =
+  new Function(`${code}\nreturn { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, mdToHtml, noteGraph, layoutGraph, osc52Text, keyBytes, draftMarks, inTurn, submitMessage };`)();
 
 const tests = {
   'sanitize keeps a valid tree': () => {
@@ -137,16 +137,61 @@ const tests = {
     assert.equal(osc52Text('c;%%%'), null);
     assert.equal(osc52Text('nodata'), null);
   },
+  'draftMarks sees a message in the box, not in a dialog': () => { // screens copied from Claude Code 2.1.354
+    const box = t => `● evet\n─────\n> ${t}\n─────\n  ⏵⏵ auto mode on`, dialog = '  Select model\n  > 2.  Opus 5.6 √   For complex\n                     work';
+    const shows = (screen, text) => draftMarks(screen, text).some((n, i) => n > draftMarks(box(''), text)[i]);
+    assert.ok(shows(box('evet'), 'evet') && shows(box('evet').replace('>', '❯'), 'evet'));
+    assert.ok(shows(box('[Pasted text #1]'), 'uzun metin '.repeat(90)));
+    assert.ok(shows(box('yüzden devam ediyorum ve bi\n  tiriyorum\n  ikinci satır'), 'birinci, bu yüzden devam ediyorum ve bitiriyorum\nikinci satır'));
+    assert.ok(!shows(dialog, 'evet') && !shows(dialog, 'bu metin bir sorunun üstüne yazılıyor') && !shows(box(''), 'evet'));
+  },
+  'a message never presses Enter in a dialog, and two messages never mix': async () => {
+    let sent = [], draft = '', dialog = false;
+    const p = { inClaude: true }, screen = () => (dialog ? '  Allow?\n  > 1. Yes' : `> ${draft}`);
+    const press = (p, d) => { sent.push(d); if (!dialog) draft = d === '\r' ? '' : draft + d; };
+    const say = text => inTurn(p, () => submitMessage(p, text, press, screen));
+    await Promise.all([say('a\r\nb'), say('c')]);
+    assert.deepEqual(sent, ['a\nb', '\r', 'c', '\r']);
+    sent = [];
+    dialog = true;
+    const refused = say('yes please'), next = say('after');
+    refused.catch(() => { dialog = false; }); // someone answers the dialog
+    await assert.rejects(refused, /Enter was not pressed/);
+    await next; // a refused message does not hold up the next one
+    assert.deepEqual(sent, ['yes please', 'after', '\r']);
+    sent = [];
+    const late = say('rm -rf x');
+    setTimeout(() => { p.inClaude = false; }, 50); // Claude exits; its shell shows the text at a prompt
+    await assert.rejects(late, /Claude ended/);
+    assert.deepEqual(sent, ['rm -rf x']);
+    draft = '';
+    p.inClaude = false; // other agents: nothing is known about their screen
+    sent = [];
+    await say('x\ny');
+    assert.deepEqual(sent, ['x y', '\r']);
+  },
+  'keyBytes names the keys an agent cannot type': () => {
+    assert.equal(keyBytes('ctrl+u'), '\x15');
+    assert.equal(keyBytes('Ctrl+C'), '\x03');
+    assert.equal(keyBytes('escape'), '\x1b');
+    assert.equal(keyBytes('up'), '\x1b[A');
+    assert.equal(keyBytes('up', true), '\x1bOA');
+    assert.equal(keyBytes('shift+tab', true), '\x1b[Z'); // only the arrows change
+    assert.throws(() => keyBytes('ctrl+1'), /unknown key/);
+    assert.throws(() => keyBytes('constructor'), /unknown key/);
+  },
 };
 
-let failed = 0;
-for (const [name, fn] of Object.entries(tests)) {
-  try {
-    fn();
-    console.log(`ok    ${name}`);
-  } catch (e) {
-    failed++;
-    console.log(`FAIL  ${name}\n${e.message}`);
+(async () => {
+  let failed = 0;
+  for (const [name, fn] of Object.entries(tests)) {
+    try {
+      await fn();
+      console.log(`ok    ${name}`);
+    } catch (e) {
+      failed++;
+      console.log(`FAIL  ${name}\n${e.message}`);
+    }
   }
-}
-process.exit(failed ? 1 : 0);
+  process.exit(failed ? 1 : 0);
+})();

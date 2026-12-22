@@ -424,8 +424,9 @@ function onClaude(p, m) {
     case 'SessionStart':
       p.inClaude = p.claudeRan = true;
       p.claude = m.session_id;
+      p.transcript = m.transcript;
       clearTimeout(p.busyTimer); // hooks own the badge from here
-      setStatus(p, 'claude');
+      if (m.source !== 'compact') setStatus(p, 'claude'); // compacting happens mid-answer: still working
       break;
     case 'UserPromptSubmit':
       setStatus(p, 'claude-busy');
@@ -440,7 +441,7 @@ function onClaude(p, m) {
       break;
     case 'SessionEnd':
       p.inClaude = false;
-      p.claude = '';
+      p.claude = p.transcript = '';
       setStatus(p, '');
       break;
   }
@@ -664,7 +665,8 @@ function findPane(ref) {
     return active;
   }
   const want = String(ref).toLowerCase();
-  const hits = allPanes().filter(p => p.id === ref || p.title.toLowerCase() === want);
+  // The stored name or the one the tabs and inbox show.
+  const hits = allPanes().filter(p => p.id === ref || [p.title, tabName(p)].some(n => n.toLowerCase() === want));
   if (hits.length === 1) return hits[0];
   throw new Error(hits.length ? `several panes are named "${ref}"; use its id` : `no pane "${ref}"; call list_panes`);
 }
@@ -684,7 +686,7 @@ function paneText(p, from, to) {
 
 const MCP_TOOLS = {
   list_panes: () => JSON.stringify(allPanes().map(p => ({
-    id: p.id, name: p.title, cwd: p.cwd, shell: p.shell || shells[0], focused: p === active,
+    id: p.id, name: p.title, tab: tabName(p), cwd: p.cwd, shell: p.shell || shells[0], focused: p === active,
     terminal_title: p.appTitle || '', // e.g. what Claude Code, OpenCode or Grok call themselves
     shell_running: p.running, command_running: !!p.busySince, claude_code: !!p.inClaude,
     status: p.badge.textContent || 'idle',
@@ -717,14 +719,30 @@ const MCP_TOOLS = {
     return code === null ? `still running after ${secs}s (left running)\n${out}` : `exit code ${code}\n${out}`;
   },
 
-  send_text: ({ pane, text, enter = true }, from, remote) => {
+  // Where the session in that pane is written; claude.v reads it and returns its messages.
+  read_agent: ({ pane }, from, remote) => {
+    if (remote) throw new Error('read_agent works only on this PC; use read_pane');
+    const p = findPane(pane);
+    if (!p.transcript) throw new Error('no Claude Code session has reported from that pane; use read_pane');
+    return p.transcript;
+  },
+
+  send_text: ({ pane, text, keys, enter }, from, remote) => {
     const p = findPane(pane);
     if (!p.running) throw new Error('that pane has no running shell');
-    // A message to an agent from you while away says so; keystrokes for a prompt stay as they are.
-    const msg = remote && island.away && p.inClaude && enter && islandStatus(p) !== 'claude-ask' && String(text ?? '').trim().length > 1;
-    send({ type: 'input', pane_id: p.id, data: (msg ? AWAY_PREFIX : '') + String(text ?? '') + (enter ? '\r' : '') });
-    if (enter) commandStarted(p);
-    return 'sent';
+    text = String(text ?? '');
+    const presses = [].concat(keys ?? []).map(k => keyBytes(k, p.term.modes.applicationCursorKeysMode));
+    enter ??= !presses.length || !!text; // keys alone are sent as they are
+    return inTurn(p, async () => {
+      for (const data of presses) {
+        press(p, data);
+        await sleep(100); // Escape right before another key would read as Alt+key
+      }
+      // One character answers a prompt and goes out with its Enter: a late one could answer the next.
+      if (p.inClaude && enter && text.trim().length > 1) await submitMessage(p, (remote && island.away ? AWAY_PREFIX : '') + text, press, visible);
+      else if (text || enter) press(p, text + (enter ? '\r' : ''));
+      return 'sent';
+    });
   },
 
   open_pane: ({ name, cwd, shell, command, split_from, direction }) => {
@@ -768,16 +786,16 @@ const MCP_TOOLS = {
   },
 };
 
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-
-// typeToAgent types a message into the agent in pane p and submits it.
-async function typeToAgent(p, text) {
-  // In Claude a raw LF is a newline in the prompt; elsewhere a newline could submit early.
-  const body = p.inClaude ? String(text).replace(/\r\n?/g, '\n') : String(text).replace(/\s*[\r\n]+\s*/g, ' ');
-  send({ type: 'input', pane_id: p.id, data: body });
-  await sleep(300); // some TUIs treat text and Enter arriving together as a paste
-  send({ type: 'input', pane_id: p.id, data: '\r' });
+// press is input() for text nobody watches being typed: a pane that closed is an error.
+function press(p, data) {
+  if (byId(p.id) !== p || !p.running) throw new Error('the pane closed before everything was sent');
+  input(p, data);
 }
+
+// typeToAgent types a message into the agent in pane p and submits it; it fails when it could not.
+const typeToAgent = (p, text) => inTurn(p, () => submitMessage(p, String(text), press, visible));
+
+const visible = p => screenText(p, p.term.rows);
 
 function screenText(p, lines = 80) {
   const end = p.term.buffer.active.baseY + p.term.rows;

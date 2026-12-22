@@ -79,6 +79,41 @@ function parseHeaders(text) {
   return headers;
 }
 
+// ---- typing into an agent -------------------------------------------------------
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// inTurn runs the jobs that type into a pane one after another, so two agents' messages never mix.
+function inTurn(p, job) {
+  return p.typing = Promise.resolve(p.typing).catch(() => {}).then(job);
+}
+
+// draftMarks counts on Claude's screen what a text typed into its message box leaves there: the
+// text's end (all of a short one, behind the box's >), or the [Pasted text #1] a long one becomes.
+function draftMarks(screen, text) {
+  const bare = s => s.replace(/[\s│]+/g, '').replace(/❯/g, '>');
+  const t = bare(text), shown = bare(screen);
+  return [t.length > 24 || t[0] === '!' ? t.slice(-24) : '>' + t, '[Pastedtext#'].map(mark => shown.split(mark).length - 1);
+}
+
+// submitMessage types text into the agent in pane p and presses Enter a moment later: Claude and
+// some others take text and Enter arriving together for a paste and leave it unsent. In a dialog
+// that Enter would mean yes, and Claude's hooks do not tell when one is open. But a dialog hides
+// the message box, so Enter is pressed only once the text shows there.
+async function submitMessage(p, text, press, screen) {
+  // In Claude a raw LF is a newline in the prompt; elsewhere a newline could submit early.
+  const claude = p.inClaude, before = draftMarks(screen(p), text), until = Date.now() + DRAFT_WAIT_MS;
+  press(p, claude ? text.replace(/\r\n?/g, '\n') : text.replace(/\s*[\r\n]+\s*/g, ' '));
+  await sleep(300);
+  while (claude && !draftMarks(screen(p), text).some((n, i) => n > before[i])) {
+    if (Date.now() > until) throw new Error('Enter was not pressed: the message did not show up in Claude\'s message box, so a prompt may be open. Look with read_pane; answer a prompt with one character or keys and send the message again, or press keys ["enter"] if the text is there');
+    await sleep(100);
+  }
+  if (claude && !p.inClaude) throw new Error('Claude ended while the message was typed, so it was not sent; the text may be at the shell prompt');
+  press(p, '\r');
+}
+const DRAFT_WAIT_MS = 4000; // a busy PC draws late
+
 // ---- island (the pill at the top of the screen, island.h) ------------------------
 
 // islandSummary is the collapsed pill's text: agents by how much they need you, then
@@ -274,6 +309,20 @@ function layoutGraph({ nodes, edges }, prev = new Map(), steps = Math.max(20, Ma
     }
   }
   return pos;
+}
+
+const KEYS = {
+  enter: '\r', escape: '\x1b', tab: '\t', 'shift+tab': '\x1b[Z', backspace: '\x7f',
+  up: '\x1b[A', down: '\x1b[B', right: '\x1b[C', left: '\x1b[D',
+};
+
+// keyBytes is what a terminal sends for a named key (send_text's keys). appCursor: the program
+// asked for application cursor keys, so the arrows are ESC O A instead of ESC [ A.
+function keyBytes(name, appCursor) {
+  const k = String(name).toLowerCase(), ctrl = /^ctrl\+([a-z])$/.exec(k);
+  if (ctrl) return String.fromCharCode(ctrl[1].charCodeAt(0) - 96);
+  if (!Object.hasOwn(KEYS, k)) throw new Error(`unknown key "${name}"; use ctrl+a to ctrl+z, ${Object.keys(KEYS).join(', ')}`);
+  return appCursor ? KEYS[k].replace(/\[(?=[A-D]$)/, 'O') : KEYS[k];
 }
 
 // osc52Text decodes an OSC 52 clipboard write ("c;<base64>"): what Claude Code's fullscreen

@@ -58,6 +58,7 @@ fn main() {
 		unclean:  unclean
 	}
 	write_claude_files(data_dir, http_port, token) or { fatal('cannot write ${data_dir}: ${err}') }
+	write_claude_account(data_dir, store.get_config('ui_claude_dir')) or { note('claude account: ${err}') }
 	spawn app.serve_ws(ws_port)
 	spawn app.serve_http(http_port)
 	wait_for_port(http_port)

@@ -12,6 +12,10 @@ import sync
 import time
 import x.json2
 
+// bash_claude is the claude wrapper bash panes import from BASH_FUNC_claude%%. Like every
+// shell's wrapper it reads the account file on each start (see write_claude_account).
+const bash_claude = r'() { local d=$(cat "$VALENTINE_CLAUDE_ACCOUNT" 2>/dev/null); env -u CLAUDE_CONFIG_DIR ${d:+"CLAUDE_CONFIG_DIR=$d"} claude --settings "$VALENTINE_CLAUDE_SETTINGS" --mcp-config "$VALENTINE_MCP_CONFIG" "$@"; }'
+
 const hook_events = ['SessionStart', 'SessionEnd', 'UserPromptSubmit', 'Stop', 'Notification']
 
 const mcp_tools = r'[
@@ -92,6 +96,7 @@ fn write_claude_files(data_dir string, port int, token string) ! {
 	os.write_file(session_file(), json.encode(Session{ port: port, token: token }))!
 	os.setenv('VALENTINE_CLAUDE_SETTINGS', settings, true)
 	os.setenv('VALENTINE_MCP_CONFIG', mcp, true)
+	os.setenv('VALENTINE_CLAUDE_ACCOUNT', os.join_path(data_dir, 'claude-account'), true)
 	// Claude's classic renderer draws into the pane's scrollback, so the wheel scrolls the
 	// pane instead of the conversation and the prompt slides off screen. Fullscreen keeps
 	// the prompt pinned and scrolls inside Claude, as in Windows Terminal. A value the user
@@ -99,6 +104,22 @@ fn write_claude_files(data_dir string, port int, token string) ! {
 	if os.getenv('CLAUDE_CODE_NO_FLICKER') == '' {
 		os.setenv('CLAUDE_CODE_NO_FLICKER', '1', true)
 	}
+}
+
+// write_claude_account records the config folder of the Claude account picked in Settings
+// ('' is Default: the CLAUDE_CONFIG_DIR Valentine was started with, usually none). Every
+// pane's claude wrapper reads the file on each start, so a switch reaches open panes too.
+fn write_claude_account(data_dir string, dir string) ! {
+	mut d := os.getenv('CLAUDE_CONFIG_DIR')
+	if dir != '' {
+		d = if dir.starts_with('~') { os.home_dir() + dir[1..] } else { dir }
+		// The shells pass the file's one line on as is.
+		if !os.is_abs_path(d) || d.bytes().any(it < 32) {
+			return error('Claude account folder must be an absolute path: ${dir}')
+		}
+		os.mkdir_all(d)!
+	}
+	os.write_file(os.join_path(data_dir, 'claude-account'), d)!
 }
 
 fn session_file() string {

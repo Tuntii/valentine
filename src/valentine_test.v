@@ -147,6 +147,29 @@ fn test_panes_are_not_claude_child_sessions() {
 	assert os.getenv('BASH_FUNC_claude%%').contains('--mcp-config')
 }
 
+fn test_claude_account_file() ! {
+	dir := os.join_path(os.temp_dir(), 'valentine_account_test')
+	os.rmdir_all(dir) or {}
+	os.mkdir_all(dir)!
+	defer {
+		os.rmdir_all(dir) or {}
+	}
+	file := os.join_path(dir, 'claude-account')
+	work := os.join_path(dir, 'work')
+	write_claude_account(dir, work)!
+	assert os.read_file(file)! == work
+	assert os.is_dir(work) // created, so Claude finds a folder to sign in to
+	write_claude_account(dir, '~/x')!
+	assert os.read_file(file)! == os.home_dir() + '/x'
+	os.unsetenv('CLAUDE_CONFIG_DIR')
+	write_claude_account(dir, '')!
+	assert os.read_file(file)! == '' // Default: the wrappers unset the variable
+	// A relative folder or a newline would reach the shells as is.
+	write_claude_account(dir, 'rel') or { assert err.msg().contains('absolute') }
+	write_claude_account(dir, work + '\nx') or { assert err.msg().contains('absolute') }
+	assert os.read_file(file)! == ''
+}
+
 fn test_migrate_from_cockpit() ! {
 	root := os.join_path(os.temp_dir(), 'valentine_migrate_test')
 	os.rmdir_all(root) or {}

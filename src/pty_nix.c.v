@@ -30,12 +30,12 @@ unset VALENTINE_USER_ZDOTDIR
 [[ -f $ZDOTDIR/.zshenv ]] && source $ZDOTDIR/.zshenv
 __valentine_precmd() { printf "\033]133;D;%s\a\033]9;9;\"%s\"\a" $? "$PWD" }
 precmd_functions=(__valentine_precmd $precmd_functions)
-claude() { command claude --settings "$VALENTINE_CLAUDE_SETTINGS" --mcp-config "$VALENTINE_MCP_CONFIG" "$@" }
+claude() { local d=$(cat "$VALENTINE_CLAUDE_ACCOUNT" 2>/dev/null); env -u CLAUDE_CONFIG_DIR ${d:+"CLAUDE_CONFIG_DIR=$d"} claude --settings "$VALENTINE_CLAUDE_SETTINGS" --mcp-config "$VALENTINE_MCP_CONFIG" "$@" }
 '
 
 const fish_init = r'function __valentine_status --on-event fish_postexec; printf "\e]133;D;%s\a" $status; end
 function __valentine_cwd --on-event fish_prompt; printf "\e]9;9;\"%s\"\a" $PWD; end
-function claude; command claude --settings $VALENTINE_CLAUDE_SETTINGS --mcp-config $VALENTINE_MCP_CONFIG $argv; end
+function claude; set -l d (cat $VALENTINE_CLAUDE_ACCOUNT 2>/dev/null); set -l a; test -n "$d"; and set a CLAUDE_CONFIG_DIR=$d; env -u CLAUDE_CONFIG_DIR $a claude --settings $VALENTINE_CLAUDE_SETTINGS --mcp-config $VALENTINE_MCP_CONFIG $argv; end
 '
 
 // macOS terminals start login shells (that is where PATH is set up); Linux ones do not.
@@ -177,9 +177,7 @@ fn prepare_shell_env() {
 		os.setenv('LANG', 'en_US.UTF-8', true) // apps started from Finder get no locale
 	}
 	os.setenv('PROMPT_COMMAND', bash_prompt_command, true)
-	os.setenv('BASH_FUNC_claude%%',
-		r'() { command claude --settings "$VALENTINE_CLAUDE_SETTINGS" --mcp-config "$VALENTINE_MCP_CONFIG" "$@"; }',
-		true)
+	os.setenv('BASH_FUNC_claude%%', bash_claude, true)
 	dir := os.join_path(app_dir(), 'shell')
 	os.setenv('VALENTINE_SHELL_DIR', dir, true)
 	os.mkdir_all(dir) or {}

@@ -39,6 +39,8 @@ const prompt_hook = r'if (Get-Module PSReadLine) { Set-PSReadLineOption -History
 $global:__valentine_prompt = $function:prompt
 function global:claude {
     $exe = Get-Command claude -CommandType Application -ErrorAction Stop | Select-Object -First 1
+    # The account picked in Settings; an empty file removes the variable (Default).
+    $env:CLAUDE_CONFIG_DIR = Get-Content -Raw -LiteralPath $env:VALENTINE_CLAUDE_ACCOUNT -ErrorAction SilentlyContinue
     & $exe.Source --settings $env:VALENTINE_CLAUDE_SETTINGS --mcp-config $env:VALENTINE_MCP_CONFIG @args
 }
 function global:prompt {
@@ -62,7 +64,8 @@ function global:prompt {
 const cmd_prompt = r'$e]133;D$e\$e]9;9;"$P"$e\$P$G'
 
 // cmd's equivalent of the PowerShell claude wrapper (doskey macros apply to typed input).
-const cmd_claude_macro = r'doskey claude=claude --settings "%VALENTINE_CLAUDE_SETTINGS%" --mcp-config "%VALENTINE_MCP_CONFIG%" $*'
+// set /p leaves the variable unset on an empty account file; no spaces before $T.
+const cmd_claude_macro = r'doskey claude=set CLAUDE_CONFIG_DIR=$Tset /p CLAUDE_CONFIG_DIR=$L"%VALENTINE_CLAUDE_ACCOUNT%"$Tclaude --settings "%VALENTINE_CLAUDE_SETTINGS%" --mcp-config "%VALENTINE_MCP_CONFIG%" $*'
 
 // Git Bash and WSL bash read it from the environment (WSL via WSLENV). BEL-terminated:
 // Git Bash's console layer eats ESC-\ terminated OSC. A .bashrc that sets its own
@@ -208,8 +211,7 @@ fn prepare_shell_env() {
 	os.setenv('PROMPT_COMMAND', bash_prompt_command, true)
 	os.setenv('CHERE_INVOKING', '1', true) // Git Bash: start in the pane's cwd, not $HOME
 	// bash imports exported functions from BASH_FUNC_<name>%% variables.
-	os.setenv('BASH_FUNC_claude%%', r'() { command claude --settings "$VALENTINE_CLAUDE_SETTINGS" --mcp-config "$VALENTINE_MCP_CONFIG" "$@"; }',
-		true)
+	os.setenv('BASH_FUNC_claude%%', bash_claude, true)
 	wslenv := os.getenv('WSLENV')
 	os.setenv('WSLENV', if wslenv == '' { 'PROMPT_COMMAND' } else { '${wslenv}:PROMPT_COMMAND' },
 		true)

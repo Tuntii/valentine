@@ -174,6 +174,8 @@ function restore(m) {
   renderLook();
   loadIsland(cfg.island); // after the theme: its accent is the island's default
   $('#startDir').value = cfg.start_dir || '';
+  claudeAccounts = parseList(cfg.claude_accounts, []);
+  renderAccounts(cfg.claude_dir || '');
   const http = parseList(cfg.http, {});
   for (const k of ['method', 'url', 'headers', 'body']) if (typeof http[k] === 'string') $('#httpForm').elements.namedItem(k).value = http[k];
   const rows = (m.panes || []).filter(r => r.id !== SENTRY_ID);

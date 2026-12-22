@@ -123,7 +123,7 @@ fn post_valentine(path string, body string, pane string, wait time.Duration) !st
 		data:         body
 		header:       header
 		read_timeout: wait
-	) or { return error('Valentine is not running') }
+	) or { return error('Valentine did not answer; is it running? (${err})') }
 	if resp.status_code != 200 {
 		return error(resp.body)
 	}

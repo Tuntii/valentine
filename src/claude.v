@@ -48,6 +48,7 @@ struct ClaudeMsg {
 	kind       string @[json: 'type']
 	pane_id    string
 	event      string
+	source     string // SessionStart: startup, resume, clear or compact
 	session_id string
 	transcript string // the session's JSONL file, for read_agent
 	message    string
@@ -167,6 +168,7 @@ fn (mut app App) on_hook(pane string, body string) !string {
 		kind:       'claude'
 		pane_id:    pane
 		event:      event
+		source:     json_str(ev, 'source')
 		session_id: session
 		transcript: json_str(ev, 'transcript_path')
 		message:    json_str(ev, 'message')

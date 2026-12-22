@@ -424,7 +424,7 @@ function onClaude(p, m) {
       p.claude = m.session_id;
       p.transcript = m.transcript;
       clearTimeout(p.busyTimer); // hooks own the badge from here
-      setStatus(p, 'claude');
+      if (m.source !== 'compact') setStatus(p, 'claude'); // compacting happens mid-answer: still working
       break;
     case 'UserPromptSubmit':
       setStatus(p, 'claude-busy');

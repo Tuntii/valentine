@@ -5,8 +5,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const code = fs.readFileSync(path.join(__dirname, 'tree.js'), 'utf8');
-const { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, mdToHtml, noteGraph, layoutGraph, osc52Text, keyBytes, draftMarks, inTurn, submitMessage } =
-  new Function(`${code}\nreturn { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, mdToHtml, noteGraph, layoutGraph, osc52Text, keyBytes, draftMarks, inTurn, submitMessage };`)();
+const { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, noteBlocks, blockMark, rewriteLines, paragraphPads, dropLine, sourceOffset, linkPath, noteGraph, layoutGraph, placeLabels, osc52Text, keyBytes, draftMarks, inTurn, submitMessage } =
+  new Function(`${code}\nreturn { leaves, removeLeaf, sanitize, PRESETS, localServers, parseHeaders, islandSummary, islandWire, githubLink, GITHUB_IMPORTANT, parseLrc, noteLinks, resolveNote, newNotePath, backlinks, searchNotes, noteBlocks, blockMark, rewriteLines, paragraphPads, dropLine, sourceOffset, linkPath, noteGraph, layoutGraph, placeLabels, osc52Text, keyBytes, draftMarks, inTurn, submitMessage };`)();
+
+const html = text => noteBlocks(text).map(b => b.html).join('\n');
 
 const tests = {
   'sanitize keeps a valid tree': () => {
@@ -104,19 +106,108 @@ const tests = {
     assert.deepEqual(searchNotes('  ', notes), []);
     assert.equal(searchNotes('o', new Map([['a.md', 'o\n'.repeat(500)]])).length, 200);
   },
-  'mdToHtml renders markdown and never lets a note inject markup': () => {
-    const html = mdToHtml('# T\n<img src=x onerror=alert(1)>\n**b** `[[no]]` [[Note|alias]] [l](https://x.y/"q)\n- [x] done\n```\n<b>\n```');
-    assert.ok(!/<img|<b>|"q/.test(html), html);
-    assert.ok(html.includes('<h1>T</h1>') && html.includes('<strong>b</strong>') && html.includes('<code>[[no]]</code>'));
-    assert.ok(html.includes('<a data-note="Note">alias</a>') && html.includes('<a data-url="https://x.y/&quot;q">l</a>'));
-    assert.ok(html.includes('<li>☑ done</li>') && html.includes('<pre><code>&lt;b&gt;</code></pre>'));
-    assert.ok(!mdToHtml('[x](javascript:alert(1))').includes('data-url'));
+  'noteBlocks never lets a note inject markup': () => {
+    const h = html('# T\n<img src=x onerror=alert(1)>\n**b** `[[no]]` [[Note|alias]] [l](https://x.y/"q)\n- [x] done\n```\n<b>\n```\n| <i> |\n|---|\n| "<u>" |');
+    assert.ok(!/<img|<b>|<i>|<u>|"q/.test(h), h);
+    assert.ok(h.includes('<h1>T</h1>') && h.includes('<strong>b</strong>') && h.includes('<code>[[no]]</code>'));
+    assert.ok(/<a data-note="Note"[^>]*>alias<\/a>/.test(h) && /<a data-url="https:\/\/x\.y\/&quot;q"[^>]*>l<\/a>/.test(h), h);
+    assert.ok(/<input type="checkbox" checked[^>]*>/.test(h) && h.includes('<pre><code>&lt;b&gt;</code></pre>'), h);
+    assert.ok(!html('[x](javascript:alert(1))').includes('<a') && !html('[x](javascript:a.md)').includes('<a'));
+    assert.ok(!html('[a.md" onclick="x](b.md) [[c" onclick="x]] \0' + '0\0').includes('" onclick="x'));
+  },
+  'noteBlocks joined are the note, byte for byte': () => {
+    const note = '\uFEFF# T\r\n\r\n\r\npara\nline two\r\n- a\r\n  more\n\n1) x\r> q\r\n```js\r\n# no\r\n\r\n```\r\n| a | b |\r\n|---|---|\r\n| 1 | 2 |\r\n---\r\nend  ';
+    for (const text of [note, note + '\r\n', '', '\n', '\r\n\r\n', '```\nopen\n\n', 'x\n```\n']) {
+      const blocks = noteBlocks(text);
+      assert.equal(blocks.map(b => b.raw).join(''), text);
+      blocks.forEach(b => assert.equal(text.slice(b.start, b.start + b.raw.length), b.raw));
+    }
+    assert.deepEqual(noteBlocks(note.slice(1)).map(b => b.kind), ['h', 'gap', 'p', 'li', 'gap', 'li', 'q', 'code', 'table', 'hr', 'p']);
+  },
+  'numbered lists count on over nested items and blank lines': () => {
+    const numbers = text => noteBlocks(text).filter(b => b.kind === 'li').map(b => `${b.depth}:${b.n ?? '-'}`);
+    assert.deepEqual(numbers('1. a\n   - x\n   - y\n2. b\n\n1. c'), ['0:1', '1:-', '1:-', '0:2', '0:3']);
+    assert.deepEqual(numbers('3. a\n3. b\ntext\n7. c'), ['0:3', '0:4', '0:7']); // a paragraph ends the list
+    assert.deepEqual(numbers('1. a\n   ```\n   code\n   ```\n1. b\n- c\n    - d\n  - e'), ['0:1', '0:2', '0:-', '1:-', '1:-']);
+    assert.ok(html('1. a\n- x\n2. b').includes('<li value="2">'));
+  },
+  'bold, links and code nest': () => {
+    assert.ok(html('**a `b*c` d** e').includes('<p><strong>a <code>b*c</code> d</strong> e</p>'));
+    assert.ok(html('**[`x`](y.md)**').match(/<strong><a data-file="y\.md"[^>]*><code>x<\/code><\/a><\/strong>/));
+    assert.ok(html('**wrapped\nbold**').includes('<strong>wrapped<br>bold</strong>'));
+    assert.ok(html('2 ** 3 ** 4').includes('2 ** 3 ** 4'));
+    const url = t => [...html(t).matchAll(/data-url="([^"]*)"/g)].map(m => m[1]);
+    assert.deepEqual(url('see https://a.b/c_d*e*f, (https://x.y) <https://z.z> [https://q.q](https://w.w)'), ['https://a.b/c_d*e*f', 'https://x.y', 'https://z.z', 'https://w.w']);
+    assert.equal(url('https://a.b/c. https://d.e/f_(g) `https://no.no`').join(' '), 'https://a.b/c https://d.e/f_(g)');
+    assert.equal(url('[https://q.q](https://q.q/**r**)').join(' '), 'https://q.q/**r**');
+  },
+  'tables render with their alignment': () => {
+    const h = html('| a | `x\\|y` |\n|:--|--:|\n| **1** | 2 |\n| 3 |\nafter');
+    assert.ok(h.includes('<th style="text-align:left">a</th><th style="text-align:right"><code>x|y</code></th>'), h);
+    assert.ok(h.includes('<td style="text-align:left"><strong>1</strong></td><td style="text-align:right">2</td>'), h);
+    assert.ok(h.includes('<td style="text-align:left">3</td><td style="text-align:right"></td>') && h.endsWith('<p>after</p>'), h);
+    assert.ok(!html('a | b\n---\nc').includes('<table')); // a rule under text is no table
+  },
+  'blockMark is what the editor draws instead of showing': () => {
+    for (const [line, mark] of [['## T', '## '], ['#T', ''], ['- a', '- '], ['  12) a', '  12) '], ['- [ ] a', '- [ ] '], ['* [x](y.md)', '* '],
+      ['> q', '> '], ['- - -', ''], ['**b**', ''], ['-', ''], ['- [ ]', '- [ ]']]) assert.equal(blockMark(line), mark, line);
+  },
+  'rewriteLines changes only the lines that changed': () => {
+    assert.equal(rewriteLines('a\r\nb\nc', 'a\nB\nc', '\r\n'), 'a\r\nB\nc');
+    assert.equal(rewriteLines('a\nb\r\nc', 'a\nnew\nb\nc', '\r\n'), 'a\nnew\r\nb\r\nc');
+    assert.equal(rewriteLines('a\nb\r\nc', 'a\nc', '\r\n'), 'a\nc');
+    assert.equal(rewriteLines('a', 'a\n\nb', '\r\n'), 'a\r\n\r\nb');
+    assert.equal(rewriteLines('a\r\n', 'a\n', '\n'), 'a\r\n');
+    assert.equal(rewriteLines('', 'x', '\n'), 'x');
+    assert.equal(rewriteLines('a\r\nb', '', '\n'), '');
+  },
+  'a new paragraph gets the blank lines it needs, an emptied one leaves none': () => {
+    const add = (text, at, eol = '\n') => { const [a, b] = paragraphPads(text, at, eol); return text.slice(0, at) + a + 'X' + b + text.slice(at); };
+    assert.equal(add('a\n\nb\n', 2), 'a\n\nX\n\nb\n');
+    assert.equal(add('- a\n- b\n', 4), '- a\n\nX\n\n- b\n');
+    assert.equal(add('a\r\n', 3, '\r\n'), 'a\r\n\r\nX\r\n');
+    assert.equal(add('a', 1), 'a\n\nX');
+    assert.equal(add('', 0), 'X\n');
+    assert.equal(add('# a', 0), 'X\n\n# a');
+    assert.equal(dropLine('a\n\n\n\nb\n', 3), 'a\n\nb\n');
+    assert.equal(dropLine('a\r\n\r\n\r\n', 5), 'a\r\n');
+    assert.equal(dropLine('- a\n\n- b', 4), '- a\n- b');
+    assert.equal(dropLine('\n\nb', 0), 'b');
+  },
+  'sourceOffset finds a click in the markdown': () => {
+    assert.equal(sourceOffset('a **bold** b', 'a bo'), 6);
+    assert.equal(sourceOffset('see [name](x.md) end', 'see name e'), 18);
+    assert.equal(sourceOffset('abc', ''), 0);
+    assert.equal(sourceOffset('😀 x', '😀 '), 3);
+  },
+  'linkPath follows a relative link and stays in the vault': () => {
+    assert.equal(linkPath('projects/a.md', 'b.md'), 'projects/b.md');
+    assert.equal(linkPath('projects/a.md', '../x/./b%20c.md'), 'x/b c.md');
+    assert.equal(linkPath('projects/a.md', '/b.md'), 'b.md');
+    assert.equal(linkPath('a.md', '../b.md'), null);
+    assert.equal(linkPath('a.md', '100%.md'), '100%.md');
   },
   'noteGraph has a node per note and one edge per linked pair': () => {
     const notes = new Map([['a.md', '[[b]] [[b|again]] [[a]] [[missing]]'], ['b.md', '[[a]]'], ['dir/c.md', '[[b]]'], ['lone.md', '']]);
     const { nodes, edges } = noteGraph(notes);
     assert.deepEqual(nodes, ['a.md', 'b.md', 'dir/c.md', 'lone.md']);
     assert.deepEqual(edges, [[0, 1], [1, 2]]); // a↔b once, no self-link, no missing note
+  },
+  'relative .md links are links too, in the graph and in backlinks': () => {
+    const notes = new Map([['README.md', '[p](projects/v.md#x) [web](https://x.y/autonomy.md) `[no](autonomy.md)`\n```\n[[autonomy]]\n```'],
+      ['autonomy.md', ''], ['projects/v.md', '[up](../README.md) [w](W.md) [out](../../autonomy.md)'], ['projects/w.md', '[[v]] [gone](gone.md)']]);
+    assert.deepEqual(noteGraph(notes).edges, [[0, 2], [2, 3]]);
+    assert.deepEqual(backlinks('projects/v.md', notes), ['README.md', 'projects/w.md']);
+    assert.deepEqual(backlinks('autonomy.md', notes), []);
+    notes.set('x.md', 'a ` b\r\n~~~\r\n[[README]]\r\n~~~\r\n[[autonomy]] c ` d\n```\n[[README]]');
+    assert.deepEqual(backlinks('autonomy.md', notes), ['x.md']); // the fences are skipped, a lone ` hides nothing
+    assert.deepEqual(backlinks('README.md', notes), ['projects/v.md']);
+  },
+  'placeLabels never overlaps labels and keeps the first ones': () => {
+    const at = placeLabels([{ x: 0, y: 0, r: 5, w: 40 }, { x: 10, y: 0, r: 5, w: 40 }, { x: 12, y: 2, r: 5, w: 40 }, { x: 14, y: 4, r: 5, w: 40 }, { x: 200, y: 0, r: 5, w: 40 }], 14);
+    assert.ok(at[0] && at[4]);
+    const shown = at.map((p, i) => p && { ...p, i }).filter(Boolean);
+    for (const p of shown) for (const q of shown) assert.ok(p === q || Math.abs(p.x - q.x) >= 40 || Math.abs(p.y - q.y) >= 14);
   },
   'layoutGraph is deterministic, pulls linked notes together and keeps placed ones': () => {
     const G = noteGraph(new Map([['a.md', '[[b]]'], ['b.md', ''], ['c.md', ''], ['d.md', '']]));
@@ -128,6 +219,8 @@ const tests = {
     const kept = layoutGraph(G, new Map(G.nodes.map((n, i) => [n, p1[i]])), 0);
     assert.deepEqual(kept, p1);
     assert.deepEqual(layoutGraph({ nodes: [], edges: [] }), []);
+    const star = noteGraph(new Map([['hub.md', ''], ...Array.from({ length: 60 }, (_, i) => [`n${i}.md`, '[[hub]]'])])), s = layoutGraph(star);
+    s.forEach((p, i) => s.slice(i + 1).forEach(q => assert.ok(Math.hypot(p.x - q.x, p.y - q.y) > (p.r + q.r) * 0.9, 'nodes do not overlap')));
   },
   'osc52Text decodes clipboard writes and ignores reads': () => {
     assert.equal(osc52Text('c;' + Buffer.from('merhaba dünya').toString('base64')), 'merhaba dünya');

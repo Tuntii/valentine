@@ -166,7 +166,7 @@ function restore(m) {
   $('#worfForm').elements.namedItem('url').value = worf.url;
   $('#worfForm').elements.namedItem('token').value = worf.token;
   pollWorf();
-  relay = { url: 'https://valentine.rustapi.cloud', token: '', forward: '', ...parseList(cfg.relay, {}) };
+  relay = { url: 'https://valentine.tuntii.com', token: '', forward: '', ...parseList(cfg.relay, {}) };
   for (const k of ['url', 'token', 'forward']) $('#hookForm').elements.namedItem(k).value = relay[k];
   pollRelay();
   colors = parseList(cfg.colors, {});

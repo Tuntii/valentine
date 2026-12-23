@@ -267,7 +267,7 @@ struct RelayJob {
 	body string
 }
 
-// remote_mcp serves remote MCP clients (a claude.ai connector on mcp.rustapi.cloud): it
+// remote_mcp serves remote MCP clients (a claude.ai connector on mcp.tuntii.com): it
 // long-polls the relay set under Sidebar → Relay and answers each request like `valentine mcp`.
 // The relay only queues requests when it has MCP_SECRET set (relay/relay.py).
 fn (mut app App) remote_mcp() {

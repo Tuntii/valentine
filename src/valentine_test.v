@@ -2,8 +2,10 @@ module main
 
 import db.sqlite
 import encoding.base64
+import json
 import net.http
 import os
+import time
 
 fn test_storage_roundtrip() ! {
 	mut s := new_storage(':memory:')!
@@ -195,6 +197,38 @@ fn test_fetch_forwards_method_headers_and_body() ! {
 	if _ := do_fetch(mut res, 'file:///C:/Windows/win.ini', '', '', '') {
 		assert false, 'non-http URL fetched'
 	}
+}
+
+// The server hangs up on idle connections; the next tool call must not go out on a dead one.
+fn test_post_valentine_after_idle() ! {
+	root := os.join_path(os.temp_dir(), 'valentine_idle_test')
+	vars := ['APPDATA', 'XDG_CONFIG_HOME', 'HOME'] // what app_dir() is built from, per platform
+	old := vars.map(os.getenv(it))
+	for name in vars {
+		os.setenv(name, root, true)
+	}
+	defer {
+		for i, name in vars {
+			os.setenv(name, old[i], true)
+		}
+		os.rmdir_all(root) or {}
+	}
+	assert session_file().starts_with(root) // never the session.json of a running Valentine
+	os.mkdir_all(app_dir())!
+	os.write_file(session_file(), json.encode(Session{ port: 47198, token: 't' }))!
+	mut server := &http.Server{
+		addr:         '127.0.0.1:47198'
+		handler:      EchoHandler{}
+		read_timeout: 100 * time.millisecond
+	}
+	spawn server.listen_and_serve()
+	server.wait_till_running()!
+	defer {
+		server.close()
+	}
+	assert post_valentine('/call', 'one', '', 5 * time.second)! == 'POST  one'
+	time.sleep(500 * time.millisecond)
+	assert post_valentine('/call', 'two', '', 5 * time.second)! == 'POST  two'
 }
 
 fn test_git_branch() ! {

@@ -120,6 +120,10 @@ fn post_valentine(path string, body string, pane string, wait time.Duration) !st
 		data:         body
 		header:       header
 		read_timeout: wait
+		// The server drops idle connections after 30 s, and V does not resend a POST that
+		// went out on a dead pooled one.
+		disable_connection_reuse: true
+		max_retries:              1 // a resent send_text would type twice
 	) or { return error('Valentine is not running') }
 	if resp.status_code != 200 {
 		return error(resp.body)
